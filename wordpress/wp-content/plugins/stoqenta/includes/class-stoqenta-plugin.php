@@ -20,6 +20,7 @@ final class Plugin
         add_action('admin_notices', array($this, 'schema_notice'));
         (new Admin_App())->boot();
         (new Frontend_App())->boot();
+        (new Marketing_Site())->boot();
     }
 
     public function schema_notice(): void
