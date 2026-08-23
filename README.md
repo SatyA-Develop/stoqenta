@@ -7,10 +7,30 @@ This repository currently contains the Phase 0 design documents plus the Phase 1
 ## Repository status
 
 - Greenfield repository; no prior application code was present.
-- WordPress and MySQL are not bundled or configured here.
+- A Docker-based WordPress/MySQL local environment is included and tested.
 - React Native begins in Phase 3 and has not been scaffolded.
 - The two supplied PNG brand assets are preserved in `assets/branding/`.
-- PHP, Composer, Node.js, MySQL, and WP-CLI were not available in the audit environment, so runtime integration tests could not yet be executed.
+- PHP linting, plugin activation, schema creation, health checks, and browser login-page rendering have been verified through the local containers.
+
+## Run locally
+
+Docker Desktop must be running. From PowerShell:
+
+```powershell
+.\scripts\start-local.ps1
+```
+
+Open `http://localhost:8090/wp-login.php`. The default local-only account is `admin` with password `StoqentaLocal2026!`. After login, open **Stoqenta** in the WordPress sidebar or visit `http://localhost:8090/wp-admin/admin.php?page=stoqenta-app`.
+
+The first screen creates a business and main store. The workspace then supports adding products, recording confirmed stock movements, and viewing current inventory. Scanning/entering a barcode identifies a product but does not alter stock by itself.
+
+Stop containers while preserving data:
+
+```powershell
+.\scripts\stop-local.ps1
+```
+
+Copy `.env.example` to `.env` and change the local credentials/port if needed. Do not reuse local credentials on the future subdomain.
 
 ## WordPress plugin
 
