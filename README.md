@@ -40,4 +40,8 @@ The REST namespace is `stoqenta/v1`. Authenticated requests use WordPress authen
 
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for scope and sequencing.
 
+## Rush Mode upgrade
+
+Stage 1 of the Rush Mode upgrade is under `mobile/`: SQLite local movements, server snapshots, effective local stock, and explicit sync-state foundations. See [STOQENTA_RUSH_MODE_PLAN.md](STOQENTA_RUSH_MODE_PLAN.md) for all 12 stages. The Rush Mode screen itself begins in Stage 2 and is not yet complete.
+
 Run `powershell -File tests/verify-phase1.ps1` and `powershell -File tests/verify-phase2.ps1` for repository-level checks. Runtime integration tests still require WordPress, PHP, and MySQL.
