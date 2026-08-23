@@ -6,7 +6,7 @@ namespace Stoqenta\Core;
 
 final class Database
 {
-    public const SCHEMA_VERSION = '2026082302';
+    public const SCHEMA_VERSION = '2026082303';
 
     /** @return array<string,string> */
     public static function tables(): array
@@ -35,6 +35,7 @@ final class Database
             'inventory'              => $base . 'inventory',
             'stock_movements'        => $base . 'stock_movements',
             'idempotency_keys'       => $base . 'idempotency_keys',
+            'auth_sessions'          => $base . 'auth_sessions',
             'schema_migrations'      => $base . 'schema_migrations',
         );
     }
@@ -337,6 +338,24 @@ final class Database
                 PRIMARY KEY  (id),
                 UNIQUE KEY organization_key (organization_id,idempotency_key),
                 KEY expires_at (expires_at)
+            ) $charset;",
+            "CREATE TABLE {$t['auth_sessions']} (
+                id bigint unsigned NOT NULL AUTO_INCREMENT,
+                user_id bigint unsigned NOT NULL,
+                access_token_hash char(64) NOT NULL,
+                refresh_token_hash char(64) NOT NULL,
+                device_id varchar(190) NOT NULL,
+                device_name varchar(190) NULL,
+                access_expires_at datetime NOT NULL,
+                refresh_expires_at datetime NOT NULL,
+                last_used_at datetime NOT NULL,
+                revoked_at datetime NULL,
+                created_at datetime NOT NULL,
+                PRIMARY KEY  (id),
+                UNIQUE KEY access_token_hash (access_token_hash),
+                UNIQUE KEY refresh_token_hash (refresh_token_hash),
+                KEY user_active (user_id,revoked_at),
+                KEY refresh_expiry (refresh_expires_at)
             ) $charset;",
             "CREATE TABLE {$t['schema_migrations']} (
                 version varchar(32) NOT NULL,

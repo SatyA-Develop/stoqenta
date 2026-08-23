@@ -1,0 +1,17 @@
+import * as SecureStore from 'expo-secure-store';
+
+const ACCESS_KEY='stoqenta.access_token', REFRESH_KEY='stoqenta.refresh_token';
+export interface AuthTokens{access_token:string;refresh_token:string;token_type:'Bearer';expires_in:number;user_id:number}
+export interface RegistrationInput{owner_name:string;business_name:string;store_name:string;email:string;mobile?:string;password:string;business_category_id:number;country_code:string}
+
+export class AuthClient{
+  constructor(private readonly apiBase:string){}
+  async register(input:RegistrationInput):Promise<void>{await this.request('auth/register',{method:'POST',body:JSON.stringify(input)});}
+  async login(identity:string,password:string,deviceId:string,deviceName:string):Promise<void>{const tokens=await this.request<AuthTokens>('auth/login',{method:'POST',body:JSON.stringify({identity,password,device_id:deviceId,device_name:deviceName})});await this.store(tokens);}
+  async refresh():Promise<void>{const token=await SecureStore.getItemAsync(REFRESH_KEY);if(!token)throw new Error('not_authenticated');const tokens=await this.request<AuthTokens>('auth/refresh',{method:'POST',body:JSON.stringify({refresh_token:token})});await this.store(tokens);}
+  async authenticated<T>(path:string,init:RequestInit={}):Promise<T>{let token=await SecureStore.getItemAsync(ACCESS_KEY);if(!token)throw new Error('not_authenticated');let response=await this.fetchBearer(path,init,token);if(response.status===401){await this.refresh();token=await SecureStore.getItemAsync(ACCESS_KEY);if(!token)throw new Error('not_authenticated');response=await this.fetchBearer(path,init,token)}if(!response.ok)throw new Error((await response.json()).message??'request_failed');return response.json();}
+  async logout():Promise<void>{const token=await SecureStore.getItemAsync(ACCESS_KEY);if(token)await this.fetchBearer('auth/logout',{method:'POST'},token).catch(()=>undefined);await SecureStore.deleteItemAsync(ACCESS_KEY);await SecureStore.deleteItemAsync(REFRESH_KEY);}
+  private fetchBearer(path:string,init:RequestInit,token:string){return fetch(this.apiBase+path,{...init,headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`,...init.headers}})}
+  private async request<T=unknown>(path:string,init:RequestInit):Promise<T>{const response=await fetch(this.apiBase+path,{...init,headers:{'Content-Type':'application/json',...init.headers}}),body=await response.json();if(!response.ok)throw new Error(body.message??'request_failed');return body;}
+  private async store(tokens:AuthTokens){await SecureStore.setItemAsync(ACCESS_KEY,tokens.access_token);await SecureStore.setItemAsync(REFRESH_KEY,tokens.refresh_token);}
+}

@@ -30,6 +30,9 @@ require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-inventory-rest-contr
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-admin-app.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-frontend-app.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-marketing-site.php';
+require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-auth-service.php';
+require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-registration-service.php';
+require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-auth-rest-controller.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-plugin.php';
 
 register_activation_hook(__FILE__, array(Stoqenta\Core\Activator::class, 'activate'));

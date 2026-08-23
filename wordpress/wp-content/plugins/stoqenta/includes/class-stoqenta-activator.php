@@ -24,6 +24,7 @@ final class Activator
         self::grant_platform_capabilities();
         self::ensure_frontend_page();
         self::ensure_marketing_page();
+        self::ensure_auth_pages();
         update_option('stoqenta_schema_version', Database::SCHEMA_VERSION, false);
     }
 
@@ -142,6 +143,14 @@ final class Activator
             update_option('show_on_front', 'page');
             update_option('page_on_front', (int) $page_id);
             update_option('stoqenta_marketing_page_id', (int) $page_id, false);
+        }
+    }
+
+    private static function ensure_auth_pages(): void
+    {
+        foreach (array('register'=>'[stoqenta_register]','login'=>'[stoqenta_login]') as $slug=>$shortcode) {
+            $existing=get_page_by_path($slug,OBJECT,'page');
+            if (!($existing instanceof \WP_Post)) wp_insert_post(array('post_title'=>ucfirst($slug),'post_name'=>$slug,'post_content'=>$shortcode,'post_status'=>'publish','post_type'=>'page','comment_status'=>'closed'));
         }
     }
 }

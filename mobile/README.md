@@ -11,6 +11,8 @@ Implemented:
 - Separate authoritative server snapshots and effective local-stock calculation.
 - Explicit replay/retry/conflict state-transition rules.
 - Unit tests for UUID uniqueness, effective stock, synced/cancelled exclusion, transitions, and quantity validation.
+- Native registration and login entry screens.
+- Shared authentication client with rotating bearer sessions and platform secure-token storage.
 
 Commands:
 

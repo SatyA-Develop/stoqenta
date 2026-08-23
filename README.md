@@ -20,7 +20,12 @@ Docker Desktop must be running. From PowerShell:
 .\scripts\start-local.ps1
 ```
 
-Open `http://localhost:8090/wp-login.php`. The default local-only platform account is `admin` with password `StoqentaLocal2026!`. After login, visit the standalone business application at `http://localhost:8090/app/`. WordPress administration remains a separate platform-administrator surface.
+- Public website: `http://localhost:8090/`
+- Owner registration: `http://localhost:8090/register/`
+- Owner login: `http://localhost:8090/login/`
+- Business application: `http://localhost:8090/app/`
+
+Owners register themselves; registration automatically creates their identity, organization, main store, owner membership, and 30-day trial metadata. The default local-only platform administrator remains `admin` with password `StoqentaLocal2026!`. WordPress administration is a separate platform surface and is never required for owner onboarding.
 
 The first screen creates a business and main store. The workspace then supports adding products, recording confirmed stock movements, and viewing current inventory. Scanning/entering a barcode identifies a product but does not alter stock by itself.
 

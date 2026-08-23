@@ -41,6 +41,17 @@ Movement POST bodies contain `store_id`, `product_id`, optional `variant_id`, `m
 
 Stock count/reconciliation UX remains Phase 5; reorder analytics arrive in Phase 6; suppliers and purchase orders in Phase 7; subscriptions and referrals in Phases 10–11. `API.md` advertises only implemented contracts.
 
+## Self-service identity endpoints
+
+| Method | Route | Access | Purpose |
+|---|---|---|---|
+| POST | `/auth/register` | Public, rate limited | Create owner identity, organization, main store, owner membership, and 30-day trial metadata |
+| POST | `/auth/login` | Public | Exchange credentials/device identity for access and rotating refresh tokens |
+| POST | `/auth/refresh` | Refresh token | Rotate an unexpired mobile session |
+| POST | `/auth/logout` | Authenticated | Revoke the current bearer session |
+
+Tokens are returned only when created and stored as SHA-256 hashes server-side. Mobile clients use platform secure storage, not SQLite. Browsers use WordPress cookies through the branded `/login/` page.
+
 ## Security invariants
 
 Repositories never execute tenant-owned lookups without an organization constraint. Store access is checked against the same organization. Request-supplied roles, owner flags, user IDs, price status, and payment status are never trusted. Sensitive actions create audit records and responses do not expose raw SQL, secrets, or cross-tenant identifiers.

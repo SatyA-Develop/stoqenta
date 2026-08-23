@@ -41,8 +41,10 @@ final class Organization_Service
             $ok = $wpdb->insert($t['organizations'], array(
                 'name' => $name, 'slug' => $slug, 'business_category_id' => $category_id,
                 'country_code' => $country, 'currency_code' => $currency, 'timezone' => $timezone,
-                'locale' => $locale, 'status' => 'active', 'created_at' => $now, 'updated_at' => $now,
-            ), array('%s','%s','%d','%s','%s','%s','%s','%s','%s','%s'));
+                'locale' => $locale, 'status' => 'active',
+                'settings' => wp_json_encode((array) ($input['settings'] ?? array())),
+                'created_at' => $now, 'updated_at' => $now,
+            ), array('%s','%s','%d','%s','%s','%s','%s','%s','%s','%s','%s'));
             if (false === $ok) {
                 throw new RuntimeException('organization_insert_failed');
             }
