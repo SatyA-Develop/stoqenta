@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stoqenta\Core;
+
+final class Activator
+{
+    public static function activate(): void
+    {
+        if (version_compare(PHP_VERSION, '8.1', '<')) {
+            deactivate_plugins(plugin_basename(STOQENTA_PLUGIN_FILE));
+            wp_die(esc_html__('Stoqenta requires PHP 8.1 or newer.', 'stoqenta'));
+        }
+
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+        foreach (Database::schema_sql() as $sql) {
+            dbDelta($sql);
+        }
+
+        self::seed_categories();
+        self::seed_permissions();
+        self::record_migration();
+        self::grant_platform_capabilities();
+        update_option('stoqenta_schema_version', Database::SCHEMA_VERSION, false);
+    }
+
+    private static function seed_categories(): void
+    {
+        global $wpdb;
+        $table = Database::tables()['business_categories'];
+        $names = array(
+            'Medical Store / Pharmacy', 'Alcohol / Liquor Store', 'Clothing / Apparel Store',
+            'Footwear / Shoe Store', 'Grocery / Supermarket', 'Cosmetics / Beauty Store',
+            'Electronics Store', 'Mobile Phone & Accessories', 'Computer & IT Accessories',
+            'Hardware Store', 'Electrical Store', 'Stationery / Book Store', 'Gift Shop',
+            'Jewellery / Accessories', 'Furniture Store', 'Home & Kitchen Store', 'Sports Store',
+            'Toy Store', 'Pet Supplies Store', 'Auto Parts Store', 'Automobile Accessories',
+            'Building Materials', 'Agricultural / Farm Supplies', 'Optical Store',
+            'Bakery / Food Retail', 'Restaurant / Cafe / Food Service', 'General Retail Store', 'Other',
+        );
+        $now = current_time('mysql', true);
+
+        foreach ($names as $index => $name) {
+            $wpdb->query($wpdb->prepare(
+                "INSERT INTO $table (name,slug,is_enabled,sort_order,created_at,updated_at)
+                 VALUES (%s,%s,1,%d,%s,%s)
+                 ON DUPLICATE KEY UPDATE name=VALUES(name), sort_order=VALUES(sort_order), updated_at=VALUES(updated_at)",
+                $name,
+                sanitize_title($name),
+                $index + 1,
+                $now,
+                $now
+            ));
+        }
+    }
+
+    private static function seed_permissions(): void
+    {
+        global $wpdb;
+        $table = Database::tables()['permissions'];
+        $permissions = array(
+            'organization.manage' => 'Manage organization settings',
+            'stores.read'         => 'View stores',
+            'stores.manage'       => 'Create and update stores',
+            'members.read'        => 'View organization members',
+            'members.manage'      => 'Manage organization members and roles',
+            'categories.read'     => 'Read effective category configuration',
+            'audit.read'          => 'View organization audit records',
+        );
+        $now = current_time('mysql', true);
+        foreach ($permissions as $key => $description) {
+            $wpdb->query($wpdb->prepare(
+                "INSERT INTO $table (permission_key,description,created_at) VALUES (%s,%s,%s)
+                 ON DUPLICATE KEY UPDATE description=VALUES(description)",
+                $key,
+                $description,
+                $now
+            ));
+        }
+    }
+
+    private static function record_migration(): void
+    {
+        global $wpdb;
+        $table = Database::tables()['schema_migrations'];
+        $wpdb->query($wpdb->prepare(
+            "INSERT IGNORE INTO $table (version,applied_at) VALUES (%s,%s)",
+            Database::SCHEMA_VERSION,
+            current_time('mysql', true)
+        ));
+    }
+
+    private static function grant_platform_capabilities(): void
+    {
+        $administrator = get_role('administrator');
+        if ($administrator) {
+            $administrator->add_cap('stoqenta_platform_admin');
+            $administrator->add_cap('stoqenta_create_organization');
+        }
+    }
+}

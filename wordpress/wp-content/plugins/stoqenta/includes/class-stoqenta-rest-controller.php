@@ -1,0 +1,212 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stoqenta\Core;
+
+use RuntimeException;
+use WP_Error;
+use WP_REST_Request;
+use WP_REST_Response;
+use WP_REST_Server;
+
+final class Rest_Controller
+{
+    private const NAMESPACE = 'stoqenta/v1';
+
+    public function __construct(private readonly Organization_Service $organizations)
+    {
+    }
+
+    public function register_routes(): void
+    {
+        register_rest_route(self::NAMESPACE, '/health', array(
+            'methods' => WP_REST_Server::READABLE,
+            'callback' => array($this, 'health'),
+            'permission_callback' => '__return_true',
+        ));
+        register_rest_route(self::NAMESPACE, '/me', array(
+            'methods' => WP_REST_Server::READABLE,
+            'callback' => array($this, 'me'),
+            'permission_callback' => array($this, 'authenticated'),
+        ));
+        register_rest_route(self::NAMESPACE, '/business-categories', array(
+            'methods' => WP_REST_Server::READABLE,
+            'callback' => array($this, 'categories'),
+            'permission_callback' => '__return_true',
+        ));
+        register_rest_route(self::NAMESPACE, '/business-categories/(?P<id>\d+)', array(
+            'methods' => WP_REST_Server::READABLE,
+            'callback' => array($this, 'category'),
+            'permission_callback' => '__return_true',
+            'args' => array('id' => array('sanitize_callback' => 'absint')),
+        ));
+        register_rest_route(self::NAMESPACE, '/organizations', array(
+            array(
+                'methods' => WP_REST_Server::READABLE,
+                'callback' => array($this, 'list_organizations'),
+                'permission_callback' => array($this, 'authenticated'),
+            ),
+            array(
+                'methods' => WP_REST_Server::CREATABLE,
+                'callback' => array($this, 'create_organization'),
+                'permission_callback' => static fn (): bool => current_user_can('stoqenta_create_organization'),
+            ),
+        ));
+        register_rest_route(self::NAMESPACE, '/organizations/(?P<organization_id>\d+)/stores', array(
+            array(
+                'methods' => WP_REST_Server::READABLE,
+                'callback' => array($this, 'stores'),
+                'permission_callback' => fn (WP_REST_Request $request): bool => $this->can_for_organization($request, 'stores.read'),
+            ),
+            array(
+                'methods' => WP_REST_Server::CREATABLE,
+                'callback' => array($this, 'create_store'),
+                'permission_callback' => fn (WP_REST_Request $request): bool => $this->can_for_organization($request, 'stores.manage'),
+            ),
+            'args' => array('organization_id' => array('sanitize_callback' => 'absint')),
+        ));
+    }
+
+    public function authenticated(): bool
+    {
+        return is_user_logged_in();
+    }
+
+    public function health(): WP_REST_Response
+    {
+        $current = Database::SCHEMA_VERSION === (string) get_option('stoqenta_schema_version', '');
+        return new WP_REST_Response(array(
+            'status' => $current ? 'ok' : 'degraded',
+            'version' => STOQENTA_VERSION,
+            'schema_current' => $current,
+        ), $current ? 200 : 503);
+    }
+
+    public function me(): WP_REST_Response
+    {
+        global $wpdb;
+        $user = wp_get_current_user();
+        $t = Database::tables();
+        $memberships = $wpdb->get_results($wpdb->prepare(
+            "SELECT o.id,o.name,o.slug,o.status,ou.default_store_id,r.role_key,r.name AS role_name
+             FROM {$t['organization_users']} ou
+             INNER JOIN {$t['organizations']} o ON o.id=ou.organization_id
+             INNER JOIN {$t['roles']} r ON r.id=ou.role_id AND r.organization_id=o.id
+             WHERE ou.user_id=%d AND ou.status='active' ORDER BY o.name ASC",
+            $user->ID
+        ), ARRAY_A);
+        return new WP_REST_Response(array(
+            'id' => $user->ID,
+            'name' => $user->display_name,
+            'email' => $user->user_email,
+            'organizations' => $memberships ?: array(),
+        ));
+    }
+
+    public function categories(): WP_REST_Response
+    {
+        global $wpdb;
+        $table = Database::tables()['business_categories'];
+        $rows = $wpdb->get_results("SELECT id,name,slug,description,sort_order FROM $table WHERE is_enabled=1 ORDER BY sort_order ASC,name ASC", ARRAY_A);
+        return new WP_REST_Response(array('items' => $rows ?: array()));
+    }
+
+    public function category(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        global $wpdb;
+        $t = Database::tables();
+        $id = absint($request['id']);
+        $category = $wpdb->get_row($wpdb->prepare(
+            "SELECT id,name,slug,description FROM {$t['business_categories']} WHERE id=%d AND is_enabled=1 LIMIT 1",
+            $id
+        ), ARRAY_A);
+        if (! is_array($category)) {
+            return new WP_Error('stoqenta_category_not_found', __('Business category not found.', 'stoqenta'), array('status' => 404));
+        }
+        $category['subcategories'] = $wpdb->get_results($wpdb->prepare(
+            "SELECT id,name,slug,sort_order FROM {$t['business_subcategories']} WHERE category_id=%d AND is_enabled=1 ORDER BY sort_order,name",
+            $id
+        ), ARRAY_A) ?: array();
+        $category['fields'] = $wpdb->get_results($wpdb->prepare(
+            "SELECT field_key,label,field_type,is_required,is_repeatable,sort_order,validation,ui_config
+             FROM {$t['category_fields']} WHERE category_id=%d AND is_enabled=1 ORDER BY sort_order,label",
+            $id
+        ), ARRAY_A) ?: array();
+        $category['features'] = $wpdb->get_results($wpdb->prepare(
+            "SELECT feature_key,is_enabled,config FROM {$t['category_features']} WHERE category_id=%d ORDER BY feature_key",
+            $id
+        ), ARRAY_A) ?: array();
+        $category['images'] = $wpdb->get_results($wpdb->prepare(
+            "SELECT purpose,asset_url,alt_text,locale,sort_order FROM {$t['category_images']} WHERE category_id=%d ORDER BY purpose,sort_order",
+            $id
+        ), ARRAY_A) ?: array();
+        $category['settings'] = $wpdb->get_results($wpdb->prepare(
+            "SELECT setting_key,value_type,setting_value FROM {$t['category_settings']} WHERE category_id=%d ORDER BY setting_key",
+            $id
+        ), ARRAY_A) ?: array();
+        return new WP_REST_Response($category);
+    }
+
+    public function list_organizations(): WP_REST_Response
+    {
+        global $wpdb;
+        $t = Database::tables();
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT o.id,o.name,o.slug,o.business_category_id,o.country_code,o.currency_code,o.timezone,o.locale,o.status,ou.default_store_id
+             FROM {$t['organization_users']} ou INNER JOIN {$t['organizations']} o ON o.id=ou.organization_id
+             WHERE ou.user_id=%d AND ou.status='active' ORDER BY o.name ASC",
+            get_current_user_id()
+        ), ARRAY_A);
+        return new WP_REST_Response(array('items' => $rows ?: array()));
+    }
+
+    public function create_organization(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        try {
+            $created = $this->organizations->create((array) $request->get_json_params(), get_current_user_id());
+            return new WP_REST_Response($created, 201);
+        } catch (RuntimeException $error) {
+            return $this->service_error($error);
+        }
+    }
+
+    public function stores(WP_REST_Request $request): WP_REST_Response
+    {
+        global $wpdb;
+        $table = Database::tables()['stores'];
+        $organization_id = absint($request['organization_id']);
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT id,organization_id,name,code,country_code,state_region,city,timezone,status
+             FROM $table WHERE organization_id=%d ORDER BY name ASC",
+            $organization_id
+        ), ARRAY_A);
+        return new WP_REST_Response(array('items' => $rows ?: array()));
+    }
+
+    public function create_store(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        try {
+            $created = $this->organizations->create_store(
+                absint($request['organization_id']),
+                (array) $request->get_json_params(),
+                get_current_user_id()
+            );
+            return new WP_REST_Response($created, 201);
+        } catch (RuntimeException $error) {
+            return $this->service_error($error);
+        }
+    }
+
+    private function can_for_organization(WP_REST_Request $request, string $permission): bool
+    {
+        return is_user_logged_in() && Access::can(get_current_user_id(), absint($request['organization_id']), $permission);
+    }
+
+    private function service_error(RuntimeException $error): WP_Error
+    {
+        $code = sanitize_key($error->getMessage());
+        $conflict = str_contains($code, 'insert_failed') || str_contains($code, 'unavailable');
+        return new WP_Error('stoqenta_' . $code, __('The request could not be completed.', 'stoqenta'), array('status' => $conflict ? 409 : 400));
+    }
+}

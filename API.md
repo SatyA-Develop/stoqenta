@@ -1,0 +1,35 @@
+# REST API
+
+Base namespace: `/wp-json/stoqenta/v1`
+
+## Standards
+
+- JSON request and response bodies; UTF-8.
+- WordPress authentication and HTTPS. Browser mutations require REST nonces; mobile authentication will be selected and threat-modeled before Phase 3.
+- Errors use WordPress REST error codes with a stable Stoqenta code, human message, HTTP status, and optional field errors.
+- Collection endpoints use bounded pagination and deterministic ordering.
+- Mutable offline-capable commands will require an idempotency key.
+- Organization/store identifiers constrain a request but authorization always comes from server-resolved membership.
+
+## Phase 1 endpoints
+
+| Method | Route | Access | Purpose |
+|---|---|---|---|
+| GET | `/health` | Public, minimal | Plugin/schema readiness |
+| GET | `/me` | Authenticated | Identity and organization memberships |
+| GET | `/business-categories` | Public | Enabled registration categories |
+| GET | `/business-categories/{id}` | Public | Enabled category and configuration |
+| GET | `/organizations` | Authenticated | Organizations visible to the current user |
+| POST | `/organizations` | Authenticated + create capability | Create organization, default store, owner role, membership atomically |
+| GET | `/organizations/{id}/stores` | Membership + stores.read | List accessible tenant stores |
+| POST | `/organizations/{id}/stores` | Membership + stores.manage | Add a store |
+
+Platform category mutation and public self-registration are intentionally not exposed until rate limiting, email/mobile verification, abuse controls, and admin UX are in place.
+
+## Planned resources
+
+Products and barcode lookup arrive in Phase 2; inventory commands in Phase 2/5; reorder analytics in Phase 6; suppliers and purchase orders in Phase 7; subscriptions and referrals in Phases 10–11. `API.md` is updated with each implemented contract rather than advertising non-existent endpoints.
+
+## Security invariants
+
+Repositories never execute tenant-owned lookups without an organization constraint. Store access is checked against the same organization. Request-supplied roles, owner flags, user IDs, price status, and payment status are never trusted. Sensitive actions create audit records and responses do not expose raw SQL, secrets, or cross-tenant identifiers.

@@ -1,0 +1,34 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stoqenta\Core;
+
+final class Plugin
+{
+    private static ?self $instance = null;
+
+    public static function instance(): self
+    {
+        return self::$instance ??= new self();
+    }
+
+    public function boot(): void
+    {
+        add_action('rest_api_init', array(new Rest_Controller(new Organization_Service()), 'register_routes'));
+        add_action('admin_notices', array($this, 'schema_notice'));
+    }
+
+    public function schema_notice(): void
+    {
+        if (! current_user_can('manage_options')) {
+            return;
+        }
+        $installed = (string) get_option('stoqenta_schema_version', '');
+        if (Database::SCHEMA_VERSION !== $installed) {
+            echo '<div class="notice notice-error"><p>'
+                . esc_html__('Stoqenta database schema is not current. Deactivate and reactivate the plugin after taking a backup.', 'stoqenta')
+                . '</p></div>';
+        }
+    }
+}
