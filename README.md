@@ -20,7 +20,7 @@ Docker Desktop must be running. From PowerShell:
 .\scripts\start-local.ps1
 ```
 
-Open `http://localhost:8090/wp-login.php`. The default local-only account is `admin` with password `StoqentaLocal2026!`. After login, open **Stoqenta** in the WordPress sidebar or visit `http://localhost:8090/wp-admin/admin.php?page=stoqenta-app`.
+Open `http://localhost:8090/wp-login.php`. The default local-only platform account is `admin` with password `StoqentaLocal2026!`. After login, visit the standalone business application at `http://localhost:8090/app/`. WordPress administration remains a separate platform-administrator surface.
 
 The first screen creates a business and main store. The workspace then supports adding products, recording confirmed stock movements, and viewing current inventory. Scanning/entering a barcode identifies a product but does not alter stock by itself.
 

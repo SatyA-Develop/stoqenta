@@ -22,6 +22,7 @@ final class Activator
         self::seed_permissions();
         self::record_migration();
         self::grant_platform_capabilities();
+        self::ensure_frontend_page();
         update_option('stoqenta_schema_version', Database::SCHEMA_VERSION, false);
     }
 
@@ -101,6 +102,30 @@ final class Activator
         if ($administrator) {
             $administrator->add_cap('stoqenta_platform_admin');
             $administrator->add_cap('stoqenta_create_organization');
+        }
+        add_role('stoqenta_business_owner', __('Stoqenta Business Owner', 'stoqenta'), array(
+            'read' => true,
+            'stoqenta_create_organization' => true,
+        ));
+    }
+
+    private static function ensure_frontend_page(): void
+    {
+        $existing = get_page_by_path('app', OBJECT, 'page');
+        if ($existing instanceof \WP_Post) {
+            update_option('stoqenta_app_page_id', $existing->ID, false);
+            return;
+        }
+        $page_id = wp_insert_post(array(
+            'post_title' => 'Stoqenta',
+            'post_name' => 'app',
+            'post_content' => '[stoqenta_app]',
+            'post_status' => 'publish',
+            'post_type' => 'page',
+            'comment_status' => 'closed',
+        ), true);
+        if (! is_wp_error($page_id)) {
+            update_option('stoqenta_app_page_id', (int) $page_id, false);
         }
     }
 }

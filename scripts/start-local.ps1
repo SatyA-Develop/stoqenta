@@ -32,6 +32,7 @@ docker compose run --rm wpcli plugin activate stoqenta
 if ($LASTEXITCODE -ne 0) { throw 'Stoqenta plugin activation failed.' }
 docker compose run --rm wpcli rewrite structure '/%postname%/' --hard
 
-Write-Output "Stoqenta is running at $localUrl/wp-admin/admin.php?page=stoqenta-app"
+Write-Output "Stoqenta business application: $localUrl/app/"
+Write-Output "Stoqenta platform administration: $localUrl/wp-admin/"
 Write-Output "WordPress login: $localUrl/wp-login.php"
 if (-not $env:STOQENTA_ADMIN_PASSWORD) { Write-Output 'Local default login: admin / StoqentaLocal2026!' }

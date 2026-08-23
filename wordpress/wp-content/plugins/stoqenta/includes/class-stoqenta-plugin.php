@@ -19,6 +19,7 @@ final class Plugin
         add_action('rest_api_init', array(new Inventory_REST_Controller(new Catalog_Service(), new Inventory_Service()), 'register_routes'));
         add_action('admin_notices', array($this, 'schema_notice'));
         (new Admin_App())->boot();
+        (new Frontend_App())->boot();
     }
 
     public function schema_notice(): void

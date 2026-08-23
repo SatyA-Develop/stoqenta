@@ -12,7 +12,8 @@ Run `powershell -File scripts/start-local.ps1`. The script starts MySQL and Word
 URLs:
 
 - Login: `http://localhost:8090/wp-login.php`
-- Stoqenta application: `http://localhost:8090/wp-admin/admin.php?page=stoqenta-app`
+- Stoqenta business application: `http://localhost:8090/app/`
+- Platform administration: `http://localhost:8090/wp-admin/`
 - API health: `http://localhost:8090/wp-json/stoqenta/v1/health`
 
 Default local login: `admin` / `StoqentaLocal2026!`. This credential is for localhost only and must never be used for staging or production.
