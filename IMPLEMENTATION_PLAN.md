@@ -12,7 +12,7 @@ Each phase ends with migrations, API contracts, automated tests, security review
 
 0. **Foundation design (current):** architecture, database conventions, API standards, category configuration, branding inventory, development environment contract, and this plan.
 1. **Tenant platform (current):** WordPress plugin bootstrap; forward migrations; organizations; stores; category seed/configuration storage; WordPress identities; organization roles/permissions; memberships; tenant request context; audit foundation; initial REST routes.
-2. **Catalog and inventory core:** products, variants, barcodes, dynamic data, balances, immutable stock movements, transactions, concurrency locks, and idempotency. No billing/POS.
+2. **Catalog and inventory core (implemented foundation):** products, variants/barcodes schema, dynamic category data, balances, immutable stock movements, transactions, concurrency locks, and idempotency. Product update/variant-management endpoints and full runtime integration coverage remain before Phase 2 is production-complete. No billing/POS.
 3. **React Native foundation:** typed API client, authentication, secure storage, organization/store selection, category-aware navigation and product CRUD. Establish desktop responsive web shell using the shared API/design tokens.
 4. **Scanning:** camera barcode scanner, manual SKU/search, keyboard-wedge Bluetooth/USB scanner support, permissions, and scan-without-mutation invariant.
 5. **Inventory workflows:** stock in/out, adjustment, damage/loss/return, transfers, counts, reconciliation, audit views, and conflict tests.

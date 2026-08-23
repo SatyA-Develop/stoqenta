@@ -67,6 +67,10 @@ final class Activator
             'members.manage'      => 'Manage organization members and roles',
             'categories.read'     => 'Read effective category configuration',
             'audit.read'          => 'View organization audit records',
+            'products.read'       => 'View products and barcodes',
+            'products.manage'     => 'Create and update products',
+            'inventory.read'      => 'View inventory and movement history',
+            'inventory.manage'    => 'Record inventory movements',
         );
         $now = current_time('mysql', true);
         foreach ($permissions as $key => $description) {

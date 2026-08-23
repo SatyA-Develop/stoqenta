@@ -28,7 +28,18 @@ Platform category mutation and public self-registration are intentionally not ex
 
 ## Planned resources
 
-Products and barcode lookup arrive in Phase 2; inventory commands in Phase 2/5; reorder analytics in Phase 6; suppliers and purchase orders in Phase 7; subscriptions and referrals in Phases 10–11. `API.md` is updated with each implemented contract rather than advertising non-existent endpoints.
+## Phase 2 endpoints
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET/POST | `/organizations/{id}/products` | products.read/manage | Search/list or create products |
+| GET | `/organizations/{id}/products/barcode/{barcode}` | products.read | Identify a product without changing stock |
+| GET | `/organizations/{id}/inventory?store_id={id}` | inventory.read | Read store balances |
+| GET/POST | `/organizations/{id}/stock-movements` | inventory.read/manage | Read or atomically record movements |
+
+Movement POST bodies contain `store_id`, `product_id`, optional `variant_id`, `movement_type`, positive `quantity` (signed only for adjustment), and optional reason/reference values. The request must include an `Idempotency-Key` header. Supported types are `stock_in`, `stock_out`, `sale`, `return`, `damaged`, `lost`, and `adjustment`.
+
+Stock count/reconciliation UX remains Phase 5; reorder analytics arrive in Phase 6; suppliers and purchase orders in Phase 7; subscriptions and referrals in Phases 10–11. `API.md` advertises only implemented contracts.
 
 ## Security invariants
 

@@ -6,7 +6,7 @@ namespace Stoqenta\Core;
 
 final class Database
 {
-    public const SCHEMA_VERSION = '2026082301';
+    public const SCHEMA_VERSION = '2026082302';
 
     /** @return array<string,string> */
     public static function tables(): array
@@ -28,6 +28,13 @@ final class Database
             'role_permissions'       => $base . 'role_permissions',
             'organization_users'     => $base . 'organization_users',
             'audit_logs'             => $base . 'audit_logs',
+            'products'               => $base . 'products',
+            'product_variants'       => $base . 'product_variants',
+            'product_barcodes'       => $base . 'product_barcodes',
+            'product_category_data'  => $base . 'product_category_data',
+            'inventory'              => $base . 'inventory',
+            'stock_movements'        => $base . 'stock_movements',
+            'idempotency_keys'       => $base . 'idempotency_keys',
             'schema_migrations'      => $base . 'schema_migrations',
         );
     }
@@ -211,6 +218,125 @@ final class Database
                 KEY organization_created (organization_id,created_at),
                 KEY user_created (user_id,created_at),
                 KEY entity_lookup (entity_type,entity_id)
+            ) $charset;",
+            "CREATE TABLE {$t['products']} (
+                id bigint unsigned NOT NULL AUTO_INCREMENT,
+                organization_id bigint unsigned NOT NULL,
+                name varchar(190) NOT NULL,
+                sku varchar(100) NULL,
+                brand varchar(190) NULL,
+                description text NULL,
+                unit varchar(64) NOT NULL DEFAULT 'unit',
+                purchase_price decimal(19,4) NULL,
+                selling_price decimal(19,4) NULL,
+                mrp decimal(19,4) NULL,
+                minimum_stock decimal(19,4) NOT NULL DEFAULT 0,
+                reorder_level decimal(19,4) NOT NULL DEFAULT 0,
+                reorder_quantity decimal(19,4) NOT NULL DEFAULT 0,
+                image_url text NULL,
+                status varchar(32) NOT NULL DEFAULT 'active',
+                created_by bigint unsigned NOT NULL,
+                created_at datetime NOT NULL,
+                updated_at datetime NOT NULL,
+                PRIMARY KEY  (id),
+                UNIQUE KEY organization_sku (organization_id,sku),
+                KEY organization_status_name (organization_id,status,name),
+                KEY organization_created (organization_id,created_at)
+            ) $charset;",
+            "CREATE TABLE {$t['product_variants']} (
+                id bigint unsigned NOT NULL AUTO_INCREMENT,
+                organization_id bigint unsigned NOT NULL,
+                product_id bigint unsigned NOT NULL,
+                name varchar(190) NOT NULL,
+                sku varchar(100) NULL,
+                attributes longtext NULL,
+                purchase_price decimal(19,4) NULL,
+                selling_price decimal(19,4) NULL,
+                mrp decimal(19,4) NULL,
+                status varchar(32) NOT NULL DEFAULT 'active',
+                created_at datetime NOT NULL,
+                updated_at datetime NOT NULL,
+                PRIMARY KEY  (id),
+                UNIQUE KEY organization_sku (organization_id,sku),
+                KEY organization_product (organization_id,product_id)
+            ) $charset;",
+            "CREATE TABLE {$t['product_barcodes']} (
+                id bigint unsigned NOT NULL AUTO_INCREMENT,
+                organization_id bigint unsigned NOT NULL,
+                product_id bigint unsigned NOT NULL,
+                variant_id bigint unsigned NULL,
+                barcode varchar(190) NOT NULL,
+                barcode_type varchar(32) NULL,
+                is_primary tinyint(1) NOT NULL DEFAULT 0,
+                created_at datetime NOT NULL,
+                PRIMARY KEY  (id),
+                UNIQUE KEY organization_barcode (organization_id,barcode),
+                KEY organization_product (organization_id,product_id),
+                KEY variant_id (variant_id)
+            ) $charset;",
+            "CREATE TABLE {$t['product_category_data']} (
+                id bigint unsigned NOT NULL AUTO_INCREMENT,
+                organization_id bigint unsigned NOT NULL,
+                product_id bigint unsigned NOT NULL,
+                field_key varchar(100) NOT NULL,
+                field_value longtext NULL,
+                updated_at datetime NOT NULL,
+                PRIMARY KEY  (id),
+                UNIQUE KEY product_field (organization_id,product_id,field_key),
+                KEY organization_field (organization_id,field_key)
+            ) $charset;",
+            "CREATE TABLE {$t['inventory']} (
+                id bigint unsigned NOT NULL AUTO_INCREMENT,
+                organization_id bigint unsigned NOT NULL,
+                store_id bigint unsigned NOT NULL,
+                product_id bigint unsigned NOT NULL,
+                variant_id bigint unsigned NOT NULL DEFAULT 0,
+                quantity decimal(19,4) NOT NULL DEFAULT 0,
+                version bigint unsigned NOT NULL DEFAULT 0,
+                updated_at datetime NOT NULL,
+                PRIMARY KEY  (id),
+                UNIQUE KEY store_product_variant (organization_id,store_id,product_id,variant_id),
+                KEY organization_store (organization_id,store_id),
+                KEY organization_product (organization_id,product_id)
+            ) $charset;",
+            "CREATE TABLE {$t['stock_movements']} (
+                id bigint unsigned NOT NULL AUTO_INCREMENT,
+                movement_uuid char(36) NOT NULL,
+                organization_id bigint unsigned NOT NULL,
+                store_id bigint unsigned NOT NULL,
+                product_id bigint unsigned NOT NULL,
+                variant_id bigint unsigned NOT NULL DEFAULT 0,
+                movement_type varchar(32) NOT NULL,
+                quantity_delta decimal(19,4) NOT NULL,
+                quantity_before decimal(19,4) NOT NULL,
+                quantity_after decimal(19,4) NOT NULL,
+                reason varchar(255) NULL,
+                reference_type varchar(64) NULL,
+                reference_id varchar(100) NULL,
+                created_by bigint unsigned NOT NULL,
+                movement_date datetime NOT NULL,
+                created_at datetime NOT NULL,
+                PRIMARY KEY  (id),
+                UNIQUE KEY movement_uuid (movement_uuid),
+                KEY store_product_date (organization_id,store_id,product_id,movement_date),
+                KEY organization_created (organization_id,created_at),
+                KEY reference_lookup (organization_id,reference_type,reference_id)
+            ) $charset;",
+            "CREATE TABLE {$t['idempotency_keys']} (
+                id bigint unsigned NOT NULL AUTO_INCREMENT,
+                organization_id bigint unsigned NOT NULL,
+                user_id bigint unsigned NOT NULL,
+                idempotency_key varchar(100) NOT NULL,
+                request_hash char(64) NOT NULL,
+                response_code smallint unsigned NULL,
+                response_body longtext NULL,
+                status varchar(20) NOT NULL DEFAULT 'processing',
+                expires_at datetime NOT NULL,
+                created_at datetime NOT NULL,
+                updated_at datetime NOT NULL,
+                PRIMARY KEY  (id),
+                UNIQUE KEY organization_key (organization_id,idempotency_key),
+                KEY expires_at (expires_at)
             ) $charset;",
             "CREATE TABLE {$t['schema_migrations']} (
                 version varchar(32) NOT NULL,

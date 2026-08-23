@@ -23,7 +23,10 @@ require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-database.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-activator.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-access.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-organization-service.php';
+require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-catalog-service.php';
+require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-inventory-service.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-rest-controller.php';
+require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-inventory-rest-controller.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-plugin.php';
 
 register_activation_hook(__FILE__, array(Stoqenta\Core\Activator::class, 'activate'));

@@ -25,9 +25,11 @@ Tables use the active WordPress prefix followed by `stoqenta_`. Identifiers are 
 
 The activation migration seeds 28 business categories, the Phase 1 permission catalog, and the plugin schema version. It does not create a tenant or assign memberships implicitly.
 
-## Planned schema
+## Phase 2 schema
 
-Phase 2 adds products, product variants, barcodes, category data, inventory balances, and stock movements. Later migrations add counts, sales-movement groupings, suppliers, purchase orders, subscriptions, referrals, notifications, events, recommendations, and reporting aggregates. Tables will be introduced only with their owning feature.
+Phase 2 adds `products`, `product_variants`, `product_barcodes`, `product_category_data`, `inventory`, `stock_movements`, and `idempotency_keys`. Inventory has one balance per organization/store/product/variant (`variant_id=0` means the base product). Stock movements are immutable facts containing before/after quantities. Idempotency records prevent duplicate mobile/API commands.
+
+Later migrations add counts, sales-movement groupings, suppliers, purchase orders, subscriptions, referrals, notifications, events, recommendations, and reporting aggregates. Tables are introduced only with their owning feature.
 
 ## Tenant and indexing rules
 
