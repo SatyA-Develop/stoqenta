@@ -25,6 +25,8 @@ Docker Desktop must be running. From PowerShell:
 - Owner login: `http://localhost:8090/login/`
 - Business application: `http://localhost:8090/app/`
 
+The public website also includes `/about/`, `/features/`, `/industries/`, `/pricing/`, `/faq/`, `/contact/`, `/privacy-policy/`, `/terms/`, `/refund-cancellation/`, and `/account-data/`. Legal text is a pre-launch draft and must receive jurisdiction-specific professional review with final entity/contact/retention/pricing details before production.
+
 Owners register themselves; registration automatically creates their identity, organization, main store, owner membership, and 30-day trial metadata. The default local-only platform administrator remains `admin` with password `StoqentaLocal2026!`. WordPress administration is a separate platform surface and is never required for owner onboarding.
 
 The first screen creates a business and main store. The workspace then supports adding products, recording confirmed stock movements, and viewing current inventory. Scanning/entering a barcode identifies a product but does not alter stock by itself.

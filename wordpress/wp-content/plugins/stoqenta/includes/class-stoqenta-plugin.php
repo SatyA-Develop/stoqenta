@@ -15,6 +15,7 @@ final class Plugin
 
     public function boot(): void
     {
+        Activator::maybe_upgrade();
         $auth = new Auth_Service();
         add_filter('determine_current_user', array($auth, 'determine_user'), 20);
         add_action('rest_api_init', array(new Rest_Controller(new Organization_Service()), 'register_routes'));

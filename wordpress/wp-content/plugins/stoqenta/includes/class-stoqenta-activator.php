@@ -6,6 +6,14 @@ namespace Stoqenta\Core;
 
 final class Activator
 {
+    public static function maybe_upgrade(): void
+    {
+        if (Database::SCHEMA_VERSION === (string)get_option('stoqenta_schema_version','')) return;
+        if (get_transient('stoqenta_migration_lock')) return;
+        set_transient('stoqenta_migration_lock','1',MINUTE_IN_SECONDS);
+        try { self::activate(); } finally { delete_transient('stoqenta_migration_lock'); }
+    }
+
     public static function activate(): void
     {
         if (version_compare(PHP_VERSION, '8.1', '<')) {
@@ -25,6 +33,7 @@ final class Activator
         self::ensure_frontend_page();
         self::ensure_marketing_page();
         self::ensure_auth_pages();
+        self::ensure_public_pages();
         update_option('stoqenta_schema_version', Database::SCHEMA_VERSION, false);
     }
 
@@ -151,6 +160,21 @@ final class Activator
         foreach (array('register'=>'[stoqenta_register]','login'=>'[stoqenta_login]') as $slug=>$shortcode) {
             $existing=get_page_by_path($slug,OBJECT,'page');
             if (!($existing instanceof \WP_Post)) wp_insert_post(array('post_title'=>ucfirst($slug),'post_name'=>$slug,'post_content'=>$shortcode,'post_status'=>'publish','post_type'=>'page','comment_status'=>'closed'));
+        }
+    }
+
+    private static function ensure_public_pages(): void
+    {
+        $pages=array(
+            'about'=>'About Stoqenta','features'=>'Features','industries'=>'Industries','pricing'=>'Pricing',
+            'faq'=>'Frequently Asked Questions','contact'=>'Contact','privacy-policy'=>'Privacy Policy',
+            'terms'=>'Terms and Conditions','refund-cancellation'=>'Refund and Cancellation Policy','account-data'=>'Account and Data Information',
+        );
+        foreach($pages as $slug=>$title){
+            if(!(get_page_by_path($slug,OBJECT,'page') instanceof \WP_Post)) wp_insert_post(array(
+                'post_title'=>$title,'post_name'=>$slug,'post_content'=>'[stoqenta_content_page type="'.$slug.'"]',
+                'post_status'=>'publish','post_type'=>'page','comment_status'=>'closed',
+            ));
         }
     }
 }
