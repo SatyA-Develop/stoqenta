@@ -29,7 +29,8 @@
       ],
       "./plugins/withCleartextTraffic",
       "expo-audio",
-      "expo-asset"
+      "expo-asset",
+      "expo-notifications"
     ]
   }
 }

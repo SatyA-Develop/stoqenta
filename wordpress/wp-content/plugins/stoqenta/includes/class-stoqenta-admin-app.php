@@ -91,6 +91,11 @@ final class Admin_App
                         </form>
                     </article>
                 </section>
+                <section class="stq-card stq-ai-card" data-tour="intelligence">
+                    <div class="stq-section-heading"><div><span class="stq-card-kicker">STOQENTA INTELLIGENCE</span><h2>AI inventory advisor</h2><p>Actionable notices calculated from sales velocity and current stock.</p></div><button id="stq-enable-notices" class="stq-button stq-secondary" type="button">Enable desktop notices</button></div>
+                    <div id="stq-ai-summary" class="stq-ai-summary"></div>
+                    <div id="stq-ai-notices" class="stq-ai-notices"><p class="stq-ai-empty">Record Stock Out transactions to unlock selling insights.</p></div>
+                </section>
                 <section class="stq-card stq-inventory-card" data-tour="inventory">
                     <div class="stq-section-heading"><div><span class="stq-card-kicker">LIVE BALANCES</span><h2>Current inventory</h2></div><span class="stq-sync-pill">● Synced</span></div>
                     <div class="stq-table-wrap"><table><thead><tr><th>Product</th><th>SKU</th><th>Barcode</th><th>Quantity</th><th>Status</th></tr></thead><tbody id="stq-inventory-body"></tbody></table></div>
