@@ -145,12 +145,14 @@ final class Inventory_REST_Controller
     {
         global $wpdb;
         $table = Database::tables()['stock_movements'];
+        $products_table = Database::tables()['products'];
         $organization_id = absint($request['organization_id']);
         $store_id = absint($request->get_param('store_id'));
         $limit = min(100, max(1, absint($request->get_param('per_page') ?: 50)));
         $rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT movement_uuid,store_id,product_id,variant_id,movement_type,quantity_delta,quantity_before,quantity_after,reason,created_by,movement_date
-             FROM $table WHERE organization_id=%d AND (%d=0 OR store_id=%d) ORDER BY movement_date DESC,id DESC LIMIT %d",
+            "SELECT m.movement_uuid,m.store_id,m.product_id,m.variant_id,m.movement_type,m.quantity_delta,m.quantity_before,m.quantity_after,m.reason,m.created_by,m.movement_date,p.name AS product_name
+             FROM $table m LEFT JOIN $products_table p ON p.id=m.product_id AND p.organization_id=m.organization_id
+             WHERE m.organization_id=%d AND (%d=0 OR m.store_id=%d) ORDER BY m.movement_date DESC,m.id DESC LIMIT %d",
             $organization_id, $store_id, $store_id, $limit
         ), ARRAY_A);
         return new WP_REST_Response(array('items' => $rows ?: array()));
