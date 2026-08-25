@@ -25,6 +25,18 @@ Docker Desktop must be running. From PowerShell:
 - Owner login: `http://localhost:8090/login/`
 - Business application: `http://localhost:8090/app/`
 
+## Windows desktop application
+
+The `desktop/` project packages the responsive business application as a secure Windows desktop shell. Its default URL is the local business application above. See `desktop/README.md` for local launch, production URL configuration, and build instructions.
+
+Build the portable Windows application with:
+
+```powershell
+cd desktop
+npm install
+npm run dist:windows
+```
+
 The public website also includes `/about/`, `/features/`, `/industries/`, `/pricing/`, `/faq/`, `/contact/`, `/privacy-policy/`, `/terms/`, `/refund-cancellation/`, and `/account-data/`. Legal text is a pre-launch draft and must receive jurisdiction-specific professional review with final entity/contact/retention/pricing details before production.
 
 Owners register themselves; registration automatically creates their identity, organization, main store, owner membership, and 30-day trial metadata. The default local-only platform administrator remains `admin` with password `StoqentaLocal2026!`. WordPress administration is a separate platform surface and is never required for owner onboarding.

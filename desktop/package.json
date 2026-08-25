@@ -1,0 +1,37 @@
+{
+  "name": "stoqenta-desktop",
+  "version": "0.1.0",
+  "description": "Stoqenta desktop application",
+  "main": "main.js",
+  "author": "Stoqenta",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:windows": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^37.3.1",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.stoqenta.desktop",
+    "productName": "Stoqenta",
+    "artifactName": "Stoqenta-Desktop-${version}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "offline.html",
+      "assets/**/*"
+    ],
+    "win": {
+      "icon": "assets/stoqenta-icon.png",
+      "target": ["portable"]
+    },
+    "portable": {
+      "artifactName": "Stoqenta-Desktop-${version}.exe"
+    }
+  }
+}
