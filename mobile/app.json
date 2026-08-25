@@ -2,12 +2,34 @@
   "expo": {
     "name": "Stoqenta",
     "slug": "stoqenta",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "orientation": "portrait",
     "icon": "./assets/stoqenta-icon.png",
     "userInterfaceStyle": "light",
-    "android": { "package": "com.stoqenta.app", "versionCode": 3, "adaptiveIcon": { "foregroundImage": "./assets/stoqenta-icon.png", "backgroundColor": "#FFFFFF" } },
-    "ios": { "bundleIdentifier": "com.stoqenta.app", "supportsTablet": true },
-    "plugins": ["expo-secure-store", "expo-sqlite", ["expo-camera", { "cameraPermission": "Allow Stoqenta to scan product barcodes." }], "./plugins/withCleartextTraffic"]
+    "android": {
+      "package": "com.stoqenta.app",
+      "versionCode": 4,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/stoqenta-icon.png",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.stoqenta.app",
+      "supportsTablet": true
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-sqlite",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Stoqenta to scan product barcodes."
+        }
+      ],
+      "./plugins/withCleartextTraffic",
+      "expo-audio",
+      "expo-asset"
+    ]
   }
 }
