@@ -45,9 +45,8 @@ function createWindow() {
     }
   });
 
-  const loadApplication = () => window.loadURL(appUrl).catch(() => {
-    const offlinePath = path.join(__dirname, 'offline.html');
-    return window.loadFile(offlinePath, { query: { appUrl } });
+  const loadApplication = () => window.loadFile(path.join(__dirname, 'welcome.html'), {
+    query: { appUrl }
   });
 
   window.once('ready-to-show', () => window.show());

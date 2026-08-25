@@ -1,6 +1,6 @@
 # Stoqenta Desktop
 
-The Windows desktop application is a secure Electron shell for the responsive Stoqenta web application.
+The Windows desktop application is a secure Electron shell for the responsive Stoqenta web application. Its assisted Windows installer creates desktop and Start Menu shortcuts. On launch, owners choose **Register my business** or **Log in**; successful login opens the inventory workspace with Stock In and Stock Out movements.
 
 ## Local testing
 
@@ -23,6 +23,6 @@ For temporary testing, set `STOQENTA_APP_URL` before launching the application.
 
 ## Build
 
-Run `npm run dist:windows`. The portable Windows executable is created in `desktop/dist/`.
+Run `npm run dist:windows`. The Windows installer is created in `desktop/dist/` as `Stoqenta-Setup-<version>.exe`.
 
 The first unsigned development build may trigger a Windows SmartScreen warning. A production release should be code-signed before it is distributed to business owners.
