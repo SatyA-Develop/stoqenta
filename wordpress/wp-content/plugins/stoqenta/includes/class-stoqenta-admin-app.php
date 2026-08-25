@@ -39,7 +39,8 @@ final class Admin_App
         <div class="stq-app">
             <header class="stq-header">
                 <img src="<?php echo esc_url(plugins_url('assets/stoqenta-logo.png', STOQENTA_PLUGIN_FILE)); ?>" alt="Stoqenta — Know what your store needs next.">
-                <div><span class="stq-badge">LOCAL TEST</span><h1><?php esc_html_e('Inventory workspace', 'stoqenta'); ?></h1></div>
+                <div class="stq-header-copy"><span class="stq-badge">LIVE WORKSPACE</span><h1><?php esc_html_e('Inventory intelligence', 'stoqenta'); ?></h1></div>
+                <div class="stq-header-actions"><button id="stq-tour-start" class="stq-icon-button" type="button" aria-label="Start guided tour">?</button><span class="stq-avatar" aria-hidden="true">S</span></div>
             </header>
             <div id="stq-message" class="stq-message" hidden></div>
             <section id="stq-setup" class="stq-card" hidden>
@@ -53,19 +54,23 @@ final class Admin_App
                 </form>
             </section>
             <main id="stq-workspace" hidden>
-                <section class="stq-toolbar stq-card">
+                <section class="stq-welcome" data-tour="overview">
+                    <div><span class="stq-eyebrow">YOUR STORE, TODAY</span><h2>Good decisions start with clear stock.</h2><p>Add products, record every movement, and spot inventory risk before shelves become empty.</p></div>
+                    <div class="stq-quick-actions"><button class="stq-quick stq-quick-in" data-movement="stock_in" type="button"><span>＋</span><strong>Stock In</strong><small>Receive inventory</small></button><button class="stq-quick stq-quick-out" data-movement="stock_out" type="button"><span>−</span><strong>Stock Out</strong><small>Record usage or sale</small></button></div>
+                </section>
+                <section class="stq-toolbar stq-card" data-tour="store">
                     <label>Business<select id="stq-organization"></select></label>
                     <label>Store<select id="stq-store"></select></label>
                     <button id="stq-refresh" class="stq-button stq-secondary">Refresh</button>
                 </section>
-                <section class="stq-metrics">
-                    <article><span>Products</span><strong id="stq-product-count">0</strong></article>
-                    <article><span>Total units</span><strong id="stq-unit-count">0</strong></article>
-                    <article><span>Low / out</span><strong id="stq-low-count">0</strong></article>
+                <section class="stq-metrics" data-tour="metrics">
+                    <article class="stq-metric-products"><span>Products</span><strong id="stq-product-count">0</strong><small>Active catalogue</small></article>
+                    <article class="stq-metric-units"><span>Total units</span><strong id="stq-unit-count">0</strong><small>Across selected store</small></article>
+                    <article class="stq-metric-risk"><span>Needs attention</span><strong id="stq-low-count">0</strong><small>Low or out of stock</small></article>
                 </section>
                 <section class="stq-grid">
-                    <article class="stq-card">
-                        <h2>Add product</h2>
+                    <article class="stq-card stq-action-card" data-tour="product">
+                        <span class="stq-card-kicker">CATALOGUE</span><h2>Add a product</h2><p>Create the item once, then track every movement.</p>
                         <form id="stq-product-form" class="stq-stack">
                             <label>Name<input name="name" required placeholder="Product name"></label>
                             <label>SKU<input name="sku" placeholder="SKU-001"></label>
@@ -75,22 +80,24 @@ final class Admin_App
                             <button class="stq-button" type="submit">Add product</button>
                         </form>
                     </article>
-                    <article class="stq-card">
-                        <h2>Record stock movement</h2>
+                    <article class="stq-card stq-action-card" data-tour="movement">
+                        <span class="stq-card-kicker">INVENTORY</span><h2>Record stock movement</h2><p>Stock changes only after you confirm this form.</p>
                         <form id="stq-movement-form" class="stq-stack">
                             <label>Product<select name="product_id" id="stq-movement-product" required></select></label>
-                            <label>Movement<select name="movement_type"><option value="stock_in">Stock in</option><option value="stock_out">Stock out</option><option value="sale">Sale / stock out</option><option value="damaged">Damaged</option><option value="return">Return</option><option value="adjustment">Adjustment</option></select></label>
+                            <label>Movement<select name="movement_type" id="stq-movement-type"><option value="stock_in">Stock in</option><option value="stock_out">Stock out</option><option value="sale">Sale / stock out</option><option value="damaged">Damaged</option><option value="return">Return</option><option value="adjustment">Adjustment</option></select></label>
                             <label>Quantity<input name="quantity" type="number" step="0.0001" required value="1"></label>
                             <label>Reason<input name="reason" placeholder="Optional note"></label>
                             <button class="stq-button" type="submit">Confirm movement</button>
                         </form>
                     </article>
                 </section>
-                <section class="stq-card">
-                    <h2>Current inventory</h2>
+                <section class="stq-card stq-inventory-card" data-tour="inventory">
+                    <div class="stq-section-heading"><div><span class="stq-card-kicker">LIVE BALANCES</span><h2>Current inventory</h2></div><span class="stq-sync-pill">● Synced</span></div>
                     <div class="stq-table-wrap"><table><thead><tr><th>Product</th><th>SKU</th><th>Barcode</th><th>Quantity</th><th>Status</th></tr></thead><tbody id="stq-inventory-body"></tbody></table></div>
                 </section>
             </main>
+            <nav class="stq-mobile-nav" aria-label="Mobile navigation"><button type="button" data-scroll="overview">Overview</button><button type="button" data-scroll="product">Add</button><button type="button" data-scroll="movement">Move stock</button><button type="button" data-scroll="inventory">Inventory</button></nav>
+            <div id="stq-tour" class="stq-tour" hidden><div class="stq-tour-shade"></div><section class="stq-tour-popover" role="dialog" aria-modal="true" aria-labelledby="stq-tour-title"><span id="stq-tour-count"></span><h2 id="stq-tour-title"></h2><p id="stq-tour-copy"></p><div><button id="stq-tour-skip" type="button">Skip</button><button id="stq-tour-next" class="stq-button" type="button">Next</button></div></section></div>
         </div>
         <?php
     }

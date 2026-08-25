@@ -1,6 +1,6 @@
 # Stoqenta mobile foundation
 
-This directory contains the Stage 1 React Native local-movement foundation for Rush Mode. It is not yet a complete runnable screen/application; Rush Mode UI begins in Stage 2.
+This directory contains the shared Expo/React Native application for Android and iOS plus the Stage 1 local-movement foundation for Rush Mode.
 
 Implemented:
 
@@ -13,6 +13,11 @@ Implemented:
 - Unit tests for UUID uniqueness, effective stock, synced/cancelled exclusion, transitions, and quantity validation.
 - Native registration and login entry screens.
 - Shared authentication client with rotating bearer sessions and platform secure-token storage.
+- Premium authenticated inventory dashboard for phones and tablets.
+- Live product balances, low-stock state, pull-to-refresh, and Stock In/Stock Out recording.
+- Automatic first-run guidance with a replayable help action.
+
+The same source targets Android and iOS. Store-ready `.aab`/`.ipa` production artifacts still require Expo Application Services credentials, signing identities, store metadata, privacy declarations, and final device testing.
 
 Commands:
 
