@@ -15,7 +15,9 @@ final class Plugin
 
     public function boot(): void
     {
-        Activator::maybe_upgrade();
+        // Page creation needs WordPress rewrite globals, which are not ready yet
+        // when the plugin is booted on the plugins_loaded hook.
+        add_action('init', array(Activator::class, 'maybe_upgrade'), 0);
         $auth = new Auth_Service();
         add_filter('determine_current_user', array($auth, 'determine_user'), 20);
         add_action('rest_api_init', array(new Rest_Controller(new Organization_Service()), 'register_routes'));
