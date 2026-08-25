@@ -14,7 +14,7 @@ final class Rest_Controller
 {
     private const NAMESPACE = 'stoqenta/v1';
 
-    public function __construct(private readonly Organization_Service $organizations)
+    public function __construct(private readonly Organization_Service $organizations, private readonly Billing_Service $billing)
     {
     }
 
@@ -65,6 +65,21 @@ final class Rest_Controller
                 'permission_callback' => fn (WP_REST_Request $request): bool => $this->can_for_organization($request, 'stores.manage'),
             ),
             'args' => array('organization_id' => array('sanitize_callback' => 'absint')),
+        ));
+        register_rest_route(self::NAMESPACE, '/organizations/(?P<organization_id>\d+)/subscription', array(
+            'methods' => WP_REST_Server::READABLE,
+            'callback' => fn (WP_REST_Request $request): WP_REST_Response => new WP_REST_Response($this->billing->summary(absint($request['organization_id']))),
+            'permission_callback' => fn (WP_REST_Request $request): bool => $this->can_for_organization($request, 'stores.read'),
+        ));
+        register_rest_route(self::NAMESPACE, '/organizations/(?P<organization_id>\d+)/subscription/checkout', array(
+            'methods' => WP_REST_Server::CREATABLE,
+            'callback' => array($this, 'subscription_checkout'),
+            'permission_callback' => fn (WP_REST_Request $request): bool => $this->can_for_organization($request, 'stores.manage'),
+        ));
+        register_rest_route(self::NAMESPACE, '/billing/razorpay/webhook', array(
+            'methods' => WP_REST_Server::CREATABLE,
+            'callback' => array($this, 'razorpay_webhook'),
+            'permission_callback' => '__return_true',
         ));
     }
 
@@ -196,6 +211,21 @@ final class Rest_Controller
         } catch (RuntimeException $error) {
             return $this->service_error($error);
         }
+    }
+
+    public function subscription_checkout(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        try {
+            return new WP_REST_Response($this->billing->create_checkout(absint($request['organization_id']), get_current_user_id()), 201);
+        } catch (RuntimeException $error) {
+            return $this->service_error($error);
+        }
+    }
+
+    public function razorpay_webhook(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        $result = $this->billing->handle_webhook($request->get_body(), (string) $request->get_header('x-razorpay-signature'), (string) $request->get_header('x-razorpay-event-id'));
+        return is_wp_error($result) ? $result : new WP_REST_Response(array('received' => true));
     }
 
     private function can_for_organization(WP_REST_Request $request, string $permission): bool

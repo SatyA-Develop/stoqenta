@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Stoqenta Core
  * Description: Multi-tenant inventory intelligence foundation for Stoqenta.
- * Version: 0.2.1
+ * Version: 0.3.0
  * Requires at least: 6.5
  * Requires PHP: 8.1
  * Author: Stoqenta
@@ -15,7 +15,7 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
-define('STOQENTA_VERSION', '0.2.1');
+define('STOQENTA_VERSION', '0.3.0');
 define('STOQENTA_PLUGIN_FILE', __FILE__);
 define('STOQENTA_PLUGIN_DIR', plugin_dir_path(__FILE__));
 
@@ -23,6 +23,7 @@ require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-database.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-activator.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-access.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-organization-service.php';
+require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-billing-service.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-catalog-service.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-inventory-service.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-rest-controller.php';

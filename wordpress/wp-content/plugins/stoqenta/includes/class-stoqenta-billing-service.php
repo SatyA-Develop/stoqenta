@@ -1,0 +1,139 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stoqenta\Core;
+
+use RuntimeException;
+use WP_Error;
+
+final class Billing_Service
+{
+    public const PRICE_PAISE = 999;
+    public const TRIAL_DAYS = 30;
+
+    /** @return array<string,mixed> */
+    public function summary(int $organization_id): array
+    {
+        $organization = $this->organization($organization_id);
+        $settings = $this->settings($organization);
+        $created = strtotime((string) $organization['created_at']) ?: time();
+        $trial_start = strtotime((string) ($settings['trial_started_at'] ?? '')) ?: $created;
+        $trial_end = strtotime((string) ($settings['trial_ends_at'] ?? '')) ?: ($trial_start + self::TRIAL_DAYS * DAY_IN_SECONDS);
+        $status = sanitize_key((string) ($settings['subscription_status'] ?? ($trial_end > time() ? 'trialing' : 'trial_ended')));
+
+        return array(
+            'plan_name' => 'Stoqenta Monthly',
+            'status' => $status,
+            'trial_started_at' => gmdate('c', $trial_start),
+            'trial_ends_at' => gmdate('c', $trial_end),
+            'trial_days_remaining' => max(0, (int) ceil(($trial_end - time()) / DAY_IN_SECONDS)),
+            'price' => array('amount' => self::PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹9.99', 'interval' => 'month'),
+            'gateway' => 'razorpay',
+            'gateway_configured' => $this->configured(),
+            'razorpay_subscription_id' => (string) ($settings['razorpay_subscription_id'] ?? ''),
+            'will_auto_renew' => in_array($status, array('authenticated', 'active'), true),
+        );
+    }
+
+    /** @return array<string,mixed> */
+    public function create_checkout(int $organization_id, int $user_id): array
+    {
+        if (! $this->configured()) {
+            throw new RuntimeException('razorpay_not_configured');
+        }
+        $organization = $this->organization($organization_id);
+        $settings = $this->settings($organization);
+        if (! empty($settings['razorpay_subscription_id'])) {
+            return array_merge($this->summary($organization_id), array('checkout_url' => (string) ($settings['razorpay_checkout_url'] ?? '')));
+        }
+
+        $summary = $this->summary($organization_id);
+        $start_at = max(time() + 300, strtotime((string) $summary['trial_ends_at']) ?: time() + 300);
+        $response = wp_remote_post('https://api.razorpay.com/v1/subscriptions', array(
+            'timeout' => 25,
+            'headers' => array(
+                'Authorization' => 'Basic ' . base64_encode($this->key_id() . ':' . $this->key_secret()),
+                'Content-Type' => 'application/json',
+            ),
+            'body' => wp_json_encode(array(
+                'plan_id' => $this->plan_id(),
+                'total_count' => max(1, (int) (getenv('STOQENTA_RAZORPAY_TOTAL_COUNT') ?: 120)),
+                'quantity' => 1,
+                'customer_notify' => true,
+                'start_at' => $start_at,
+                'notes' => array('organization_id' => (string) $organization_id, 'owner_user_id' => (string) $user_id),
+            )),
+        ));
+        if (is_wp_error($response)) {
+            throw new RuntimeException('razorpay_unavailable');
+        }
+        $body = json_decode((string) wp_remote_retrieve_body($response), true);
+        if (wp_remote_retrieve_response_code($response) >= 300 || ! is_array($body) || empty($body['id'])) {
+            throw new RuntimeException('razorpay_subscription_failed');
+        }
+        $settings['subscription_status'] = sanitize_key((string) ($body['status'] ?? 'created'));
+        $settings['razorpay_subscription_id'] = sanitize_text_field((string) $body['id']);
+        $settings['razorpay_checkout_url'] = esc_url_raw((string) ($body['short_url'] ?? ''));
+        $this->save_settings($organization_id, $settings);
+        return array_merge($this->summary($organization_id), array('checkout_url' => $settings['razorpay_checkout_url']));
+    }
+
+    public function handle_webhook(string $body, string $signature, string $event_id): bool|WP_Error
+    {
+        $secret = (string) getenv('STOQENTA_RAZORPAY_WEBHOOK_SECRET');
+        if ('' === $secret || '' === $signature || ! hash_equals(hash_hmac('sha256', $body, $secret), $signature)) {
+            return new WP_Error('stoqenta_invalid_webhook_signature', 'Invalid webhook signature.', array('status' => 401));
+        }
+        if ('' !== $event_id && get_transient('stoqenta_rzp_' . md5($event_id))) {
+            return true;
+        }
+        $payload = json_decode($body, true);
+        $subscription = $payload['payload']['subscription']['entity'] ?? null;
+        $organization_id = absint($subscription['notes']['organization_id'] ?? 0);
+        if (! is_array($subscription) || ! $organization_id) {
+            return true;
+        }
+        $organization = $this->organization($organization_id);
+        $settings = $this->settings($organization);
+        $settings['razorpay_subscription_id'] = sanitize_text_field((string) ($subscription['id'] ?? ''));
+        $settings['subscription_status'] = sanitize_key((string) ($subscription['status'] ?? 'created'));
+        if (! empty($subscription['charge_at'])) $settings['subscription_current_period_end'] = gmdate('c', (int) $subscription['charge_at']);
+        $this->save_settings($organization_id, $settings);
+        if ('' !== $event_id) set_transient('stoqenta_rzp_' . md5($event_id), 1, 7 * DAY_IN_SECONDS);
+        return true;
+    }
+
+    public function configured(): bool
+    {
+        return '' !== $this->key_id() && '' !== $this->key_secret() && '' !== $this->plan_id();
+    }
+
+    private function key_id(): string { return trim((string) getenv('STOQENTA_RAZORPAY_KEY_ID')); }
+    private function key_secret(): string { return trim((string) getenv('STOQENTA_RAZORPAY_KEY_SECRET')); }
+    private function plan_id(): string { return trim((string) getenv('STOQENTA_RAZORPAY_PLAN_ID')); }
+
+    /** @return array<string,mixed> */
+    private function organization(int $organization_id): array
+    {
+        global $wpdb;
+        $table = Database::tables()['organizations'];
+        $row = $wpdb->get_row($wpdb->prepare("SELECT id,settings,created_at FROM $table WHERE id=%d LIMIT 1", $organization_id), ARRAY_A);
+        if (! is_array($row)) throw new RuntimeException('organization_not_found');
+        return $row;
+    }
+
+    /** @param array<string,mixed> $organization @return array<string,mixed> */
+    private function settings(array $organization): array
+    {
+        $settings = json_decode((string) ($organization['settings'] ?? ''), true);
+        return is_array($settings) ? $settings : array();
+    }
+
+    /** @param array<string,mixed> $settings */
+    private function save_settings(int $organization_id, array $settings): void
+    {
+        global $wpdb;
+        $wpdb->update(Database::tables()['organizations'], array('settings' => wp_json_encode($settings), 'updated_at' => current_time('mysql', true)), array('id' => $organization_id), array('%s', '%s'), array('%d'));
+    }
+}

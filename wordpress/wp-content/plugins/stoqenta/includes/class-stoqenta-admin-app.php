@@ -58,6 +58,10 @@ final class Admin_App
                     <div><span class="stq-eyebrow">YOUR STORE, TODAY</span><h2>Good decisions start with clear stock.</h2><p>Add products, record every movement, and spot inventory risk before shelves become empty.</p></div>
                     <div class="stq-quick-actions"><button class="stq-quick stq-quick-in" data-movement="stock_in" type="button"><span>＋</span><strong>Stock In</strong><small>Receive inventory</small></button><button class="stq-quick stq-quick-out" data-movement="stock_out" type="button"><span>−</span><strong>Stock Out</strong><small>Record usage or sale</small></button></div>
                 </section>
+                <section class="stq-billing-card stq-card" data-tour="billing">
+                    <div><span id="stq-billing-kicker" class="stq-card-kicker">30-DAY FREE TRIAL</span><h2 id="stq-billing-title">Loading your plan…</h2><p id="stq-billing-copy">Your trial and billing details will appear here.</p><small>No subscription charge is collected during the free trial.</small></div>
+                    <div class="stq-billing-action"><strong>₹9.99</strong><span>per month</span><button id="stq-billing-button" class="stq-button" type="button" disabled>Loading…</button></div>
+                </section>
                 <section class="stq-toolbar stq-card" data-tour="store">
                     <label>Business<select id="stq-organization"></select></label>
                     <label>Store<select id="stq-store"></select></label>

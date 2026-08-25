@@ -20,7 +20,7 @@ final class Plugin
         add_action('init', array(Activator::class, 'maybe_upgrade'), 0);
         $auth = new Auth_Service();
         add_filter('determine_current_user', array($auth, 'determine_user'), 20);
-        add_action('rest_api_init', array(new Rest_Controller(new Organization_Service()), 'register_routes'));
+        add_action('rest_api_init', array(new Rest_Controller(new Organization_Service(), new Billing_Service()), 'register_routes'));
         add_action('rest_api_init', array(new Inventory_REST_Controller(new Catalog_Service(), new Inventory_Service()), 'register_routes'));
         add_action('rest_api_init', array(new Auth_REST_Controller($auth, new Registration_Service(new Organization_Service()), new Email_Verification_Service()), 'register_routes'));
         add_action('admin_notices', array($this, 'schema_notice'));
