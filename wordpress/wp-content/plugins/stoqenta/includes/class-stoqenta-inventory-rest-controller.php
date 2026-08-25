@@ -44,6 +44,12 @@ final class Inventory_REST_Controller
                 'barcode' => array('sanitize_callback' => 'sanitize_text_field'),
             ),
         ));
+        register_rest_route(self::NAMESPACE, '/organizations/(?P<organization_id>\d+)/products/(?P<product_id>\d+)/barcodes', array(
+            'methods' => WP_REST_Server::CREATABLE,
+            'callback' => array($this, 'add_barcode'),
+            'permission_callback' => fn (WP_REST_Request $request): bool => $this->can($request, 'products.manage'),
+            'args' => array('organization_id'=>array('sanitize_callback'=>'absint'),'product_id'=>array('sanitize_callback'=>'absint')),
+        ));
         register_rest_route(self::NAMESPACE, '/organizations/(?P<organization_id>\d+)/inventory', array(
             'methods' => WP_REST_Server::READABLE,
             'callback' => array($this, 'balances'),
@@ -108,6 +114,13 @@ final class Inventory_REST_Controller
         return is_array($row)
             ? new WP_REST_Response($row)
             : new WP_Error('stoqenta_product_not_found', __('Product not found.', 'stoqenta'), array('status' => 404));
+    }
+
+    public function add_barcode(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        $data=(array)$request->get_json_params();
+        try { return new WP_REST_Response($this->catalog->add_barcode(absint($request['organization_id']),absint($request['product_id']),(string)($data['barcode']??''),isset($data['barcode_type'])?(string)$data['barcode_type']:null,get_current_user_id()),201); }
+        catch (RuntimeException $error) { return $this->error($error); }
     }
 
     public function balances(WP_REST_Request $request): WP_REST_Response|WP_Error

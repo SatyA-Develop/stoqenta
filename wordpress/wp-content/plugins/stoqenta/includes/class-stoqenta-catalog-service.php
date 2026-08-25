@@ -9,6 +9,25 @@ use Throwable;
 
 final class Catalog_Service
 {
+    /** @return array<string,mixed> */
+    public function add_barcode(int $organization_id, int $product_id, string $raw_barcode, ?string $barcode_type, int $user_id): array
+    {
+        global $wpdb;
+        $t = Database::tables();
+        $barcode = sanitize_text_field($raw_barcode);
+        if ('' === $barcode) throw new RuntimeException('barcode_required');
+        $product = $wpdb->get_row($wpdb->prepare("SELECT id,name FROM {$t['products']} WHERE id=%d AND organization_id=%d AND status='active'", $product_id, $organization_id), ARRAY_A);
+        if (! is_array($product)) throw new RuntimeException('product_not_found');
+        $existing = $wpdb->get_row($wpdb->prepare("SELECT product_id FROM {$t['product_barcodes']} WHERE organization_id=%d AND barcode=%s", $organization_id, $barcode), ARRAY_A);
+        if (is_array($existing)) {
+            if ((int) $existing['product_id'] !== $product_id) throw new RuntimeException('barcode_already_assigned');
+            return array('product_id'=>$product_id,'name'=>$product['name'],'barcode'=>$barcode,'already_linked'=>true);
+        }
+        if (false === $wpdb->insert($t['product_barcodes'], array('organization_id'=>$organization_id,'product_id'=>$product_id,'variant_id'=>null,'barcode'=>$barcode,'barcode_type'=>$this->nullable_text($barcode_type),'is_primary'=>0,'created_at'=>current_time('mysql',true)))) throw new RuntimeException('barcode_insert_failed');
+        $wpdb->insert($t['audit_logs'], array('organization_id'=>$organization_id,'user_id'=>$user_id,'action'=>'product.barcode_added','entity_type'=>'product','entity_id'=>(string)$product_id,'after_data'=>wp_json_encode(array('barcode'=>$barcode)),'created_at'=>current_time('mysql',true)));
+        return array('product_id'=>$product_id,'name'=>$product['name'],'barcode'=>$barcode,'already_linked'=>false);
+    }
+
     /** @param array<string,mixed> $input @return array<string,mixed> */
     public function create_product(int $organization_id, array $input, int $user_id): array
     {
