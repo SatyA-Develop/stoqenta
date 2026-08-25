@@ -7,8 +7,15 @@
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "skipLibCheck": true,
-    "types": ["vitest/globals"],
+    "types": [
+      "vitest/globals"
+    ],
     "jsx": "react-jsx"
   },
-  "include": ["App.tsx", "src/**/*.ts", "tests/**/*.ts"]
+  "include": [
+    "App.tsx",
+    "src/**/*.ts",
+    "tests/**/*.ts"
+  ],
+  "extends": "expo/tsconfig.base"
 }
