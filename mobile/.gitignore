@@ -1,3 +1,5 @@
 dist-android/
 dist-ios/
 .expo/
+android/
+release/
