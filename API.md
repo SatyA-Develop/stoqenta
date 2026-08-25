@@ -19,6 +19,9 @@ Base namespace: `/wp-json/stoqenta/v1`
 | GET | `/me` | Authenticated | Identity and organization memberships |
 | GET | `/business-categories` | Public | Enabled registration categories |
 | GET | `/business-categories/{id}` | Public | Enabled category and configuration |
+| POST | `/auth/email-otp/request` | Public, rate limited | Request a six-digit email verification code |
+| POST | `/auth/email-otp/verify` | Public, attempt limited | Exchange a valid code for a short-lived verification token |
+| POST | `/auth/register-verified` | Public, rate limited | Create a business after consuming the email verification token |
 | GET | `/organizations` | Authenticated | Organizations visible to the current user |
 | POST | `/organizations` | Authenticated + create capability | Create organization, default store, owner role, membership atomically |
 | GET | `/organizations/{id}/stores` | Membership + stores.read | List accessible tenant stores |

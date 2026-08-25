@@ -13,11 +13,14 @@ use WP_REST_Server;
 final class Auth_REST_Controller
 {
     private const NAMESPACE = 'stoqenta/v1';
-    public function __construct(private readonly Auth_Service $auth, private readonly Registration_Service $registration) {}
+    public function __construct(private readonly Auth_Service $auth, private readonly Registration_Service $registration, private readonly Email_Verification_Service $verification) {}
 
     public function register_routes(): void
     {
         register_rest_route(self::NAMESPACE, '/auth/register', array('methods'=>WP_REST_Server::CREATABLE,'callback'=>array($this,'register'),'permission_callback'=>'__return_true'));
+        register_rest_route(self::NAMESPACE, '/auth/email-otp/request', array('methods'=>WP_REST_Server::CREATABLE,'callback'=>array($this,'request_email_otp'),'permission_callback'=>'__return_true'));
+        register_rest_route(self::NAMESPACE, '/auth/email-otp/verify', array('methods'=>WP_REST_Server::CREATABLE,'callback'=>array($this,'verify_email_otp'),'permission_callback'=>'__return_true'));
+        register_rest_route(self::NAMESPACE, '/auth/register-verified', array('methods'=>WP_REST_Server::CREATABLE,'callback'=>array($this,'register_verified'),'permission_callback'=>'__return_true'));
         register_rest_route(self::NAMESPACE, '/auth/login', array('methods'=>WP_REST_Server::CREATABLE,'callback'=>array($this,'login'),'permission_callback'=>'__return_true'));
         register_rest_route(self::NAMESPACE, '/auth/refresh', array('methods'=>WP_REST_Server::CREATABLE,'callback'=>array($this,'refresh'),'permission_callback'=>'__return_true'));
         register_rest_route(self::NAMESPACE, '/auth/logout', array('methods'=>WP_REST_Server::CREATABLE,'callback'=>array($this,'logout'),'permission_callback'=>static fn():bool=>is_user_logged_in()));
@@ -26,6 +29,26 @@ final class Auth_REST_Controller
     public function register(WP_REST_Request $request): WP_REST_Response|WP_Error
     {
         try { return new WP_REST_Response($this->registration->register((array)$request->get_json_params()), 201); }
+        catch (RuntimeException $e) { return $this->error($e); }
+    }
+
+    public function request_email_otp(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        try { return new WP_REST_Response($this->verification->request((string)(((array)$request->get_json_params())['email']??''))); }
+        catch (RuntimeException $e) { return $this->error($e); }
+    }
+
+    public function verify_email_otp(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        $data=(array)$request->get_json_params();
+        try { return new WP_REST_Response(array('verification_token'=>$this->verification->verify((string)($data['email']??''),(string)($data['code']??'')))); }
+        catch (RuntimeException $e) { return $this->error($e); }
+    }
+
+    public function register_verified(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        $data=(array)$request->get_json_params();
+        try { $this->verification->consume((string)($data['email']??''),(string)($data['email_verification_token']??'')); return new WP_REST_Response($this->registration->register($data),201); }
         catch (RuntimeException $e) { return $this->error($e); }
     }
 

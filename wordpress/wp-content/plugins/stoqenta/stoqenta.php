@@ -31,6 +31,7 @@ require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-admin-app.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-frontend-app.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-marketing-site.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-auth-service.php';
+require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-email-verification-service.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-registration-service.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-auth-rest-controller.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-plugin.php';
