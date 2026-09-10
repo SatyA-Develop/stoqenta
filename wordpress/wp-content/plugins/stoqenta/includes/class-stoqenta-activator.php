@@ -124,6 +124,12 @@ final class Activator
     {
         $existing = get_page_by_path('app', OBJECT, 'page');
         if ($existing instanceof \WP_Post) {
+            wp_update_post(array(
+                'ID' => $existing->ID,
+                'post_title' => 'Stoqenta App',
+                'post_content' => '[stoqenta_app]',
+                'post_status' => 'publish',
+            ));
             update_option('stoqenta_app_page_id', $existing->ID, false);
             return;
         }
@@ -143,12 +149,12 @@ final class Activator
     private static function ensure_marketing_page(): void
     {
         $existing = get_page_by_path('home', OBJECT, 'page');
-        $page_id = $existing instanceof \WP_Post ? $existing->ID : wp_insert_post(array(
-            'post_title' => 'Stoqenta', 'post_name' => 'home',
-            'post_content' => '[stoqenta_marketing]', 'post_status' => 'publish',
-            'post_type' => 'page', 'comment_status' => 'closed',
-        ), true);
+        $page_id = $existing instanceof \WP_Post
+            ? wp_update_post(array('ID'=>$existing->ID,'post_title'=>'Stoqenta','post_content'=>'[stoqenta_marketing]','post_status'=>'publish'), true)
+            : wp_insert_post(array('post_title'=>'Stoqenta','post_name'=>'home','post_content'=>'[stoqenta_marketing]','post_status'=>'publish','post_type'=>'page','comment_status'=>'closed'), true);
         if (! is_wp_error($page_id)) {
+            update_option('blogname', 'Stoqenta');
+            update_option('blogdescription', 'Know what your store needs next.');
             update_option('show_on_front', 'page');
             update_option('page_on_front', (int) $page_id);
             update_option('stoqenta_marketing_page_id', (int) $page_id, false);
@@ -159,7 +165,8 @@ final class Activator
     {
         foreach (array('register'=>'[stoqenta_register]','login'=>'[stoqenta_login]') as $slug=>$shortcode) {
             $existing=get_page_by_path($slug,OBJECT,'page');
-            if (!($existing instanceof \WP_Post)) wp_insert_post(array('post_title'=>ucfirst($slug),'post_name'=>$slug,'post_content'=>$shortcode,'post_status'=>'publish','post_type'=>'page','comment_status'=>'closed'));
+            if ($existing instanceof \WP_Post) wp_update_post(array('ID'=>$existing->ID,'post_title'=>ucfirst($slug),'post_content'=>$shortcode,'post_status'=>'publish'));
+            else wp_insert_post(array('post_title'=>ucfirst($slug),'post_name'=>$slug,'post_content'=>$shortcode,'post_status'=>'publish','post_type'=>'page','comment_status'=>'closed'));
         }
     }
 
@@ -171,10 +178,9 @@ final class Activator
             'terms'=>'Terms and Conditions','refund-cancellation'=>'Refund and Cancellation Policy','account-data'=>'Account and Data Information',
         );
         foreach($pages as $slug=>$title){
-            if(!(get_page_by_path($slug,OBJECT,'page') instanceof \WP_Post)) wp_insert_post(array(
-                'post_title'=>$title,'post_name'=>$slug,'post_content'=>'[stoqenta_content_page type="'.$slug.'"]',
-                'post_status'=>'publish','post_type'=>'page','comment_status'=>'closed',
-            ));
+            $existing=get_page_by_path($slug,OBJECT,'page');
+            $page=array('post_title'=>$title,'post_name'=>$slug,'post_content'=>'[stoqenta_content_page type="'.$slug.'"]','post_status'=>'publish','post_type'=>'page','comment_status'=>'closed');
+            if($existing instanceof \WP_Post){$page['ID']=$existing->ID;wp_update_post($page);}else wp_insert_post($page);
         }
     }
 }
