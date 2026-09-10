@@ -20,7 +20,7 @@ $rest = Get-Content -Raw -LiteralPath (Join-Path $plugin 'includes/class-stoqent
 @('products','product_variants','product_barcodes','product_category_data','inventory','stock_movements','idempotency_keys') | ForEach-Object {
     if ($database -notmatch [regex]::Escape("'$_'")) { throw "Phase 2 schema missing: $_" }
 }
-@('START TRANSACTION','FOR UPDATE','ROLLBACK','idempotency_key','insufficient_stock','stock_movements','inventory.movement_recorded','audit_insert_failed') | ForEach-Object {
+@('START TRANSACTION','FOR UPDATE','ROLLBACK','idempotency_key','insufficient_stock','stock_movements','inventory.movement_recorded','audit_insert_failed','is_counter_sale','stock_discrepancy','discrepancy_units') | ForEach-Object {
     if ($inventory -notmatch [regex]::Escape($_)) { throw "Inventory invariant missing: $_" }
 }
 if ($rest -notmatch 'products/barcode' -or $rest -notmatch 'permission_callback') {

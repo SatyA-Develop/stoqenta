@@ -174,8 +174,10 @@
           const qty = Number((byId.get(String(p.id)) || {}).quantity || 0),
             min = Number(p.minimum_stock || 0),
             state =
-              qty <= 0
-                ? ["Out of stock", "out"]
+              qty < 0
+                ? [`Mismatch: ${Math.abs(qty)} unit(s) not entered`, "out"]
+                : qty === 0
+                  ? ["Out of stock", "out"]
                 : qty <= min
                   ? ["Low stock", "low"]
                   : ["Good stock", "good"];
@@ -210,7 +212,13 @@
       notices = [];
     ranked.forEach((x, index) => {
       const min = Number(x.product.minimum_stock || 0);
-      if (x.stock <= 0)
+      if (x.stock < 0)
+        notices.push({
+          level: "urgent",
+          title: `Check the opening stock for ${x.product.name}`,
+          copy: `${Math.abs(x.stock)} more unit(s) were sold than recorded. The sale was saved; add the missed stock or perform a physical count to reconcile it.`,
+        });
+      else if (x.stock === 0)
         notices.push({
           level: "urgent",
           title: `Restock ${x.product.name} now`,

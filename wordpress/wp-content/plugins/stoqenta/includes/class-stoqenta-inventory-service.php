@@ -93,7 +93,8 @@ final class Inventory_Service
             }
             $before = (float) $balance['quantity'];
             $after = $before + (float) $delta;
-            $allow_negative = (bool) get_option('stoqenta_allow_negative_inventory', false);
+            $is_counter_sale = in_array($type, array('stock_out', 'sale'), true);
+            $allow_negative = $is_counter_sale || (bool) get_option('stoqenta_allow_negative_inventory', false);
             if (! $allow_negative && $after < 0) {
                 throw new RuntimeException('insufficient_stock');
             }
@@ -131,6 +132,8 @@ final class Inventory_Service
                 'store_id' => $store_id, 'product_id' => $product_id, 'variant_id' => $variant_id,
                 'movement_type' => $type, 'quantity_delta' => $delta,
                 'quantity_before' => $this->format($before), 'quantity_after' => $this->format($after),
+                'stock_discrepancy' => $after < 0,
+                'discrepancy_units' => $after < 0 ? $this->format(abs($after)) : '0.0000',
             );
             $body = wp_json_encode($result);
             if (false === $body || false === $wpdb->update($t['idempotency_keys'], array(

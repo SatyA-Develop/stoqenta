@@ -1204,7 +1204,15 @@ function Dashboard({
       : 0,
     aiNotices = rankedProducts
       .flatMap((item, index) => {
-        if (item.stock <= 0)
+        if (item.stock < 0)
+          return [
+            {
+              tone: "urgent",
+              title: `Check the opening stock for ${item.product.name}`,
+              copy: `${Math.abs(item.stock)} more unit(s) were sold than recorded. The sale was saved; add the missed stock or perform a physical count to reconcile it.`,
+            },
+          ];
+        if (item.stock === 0)
           return [
             {
               tone: "urgent",
@@ -1576,8 +1584,10 @@ function Dashboard({
                   <Text
                     style={[s.status, qty <= Number(p.minimum_stock) && s.risk]}
                   >
-                    {qty <= 0
-                      ? "Out of stock"
+                    {qty < 0
+                      ? `Mismatch · ${Math.abs(qty)} unit(s) not entered`
+                      : qty === 0
+                        ? "Out of stock"
                       : qty <= Number(p.minimum_stock)
                         ? "Needs restocking"
                         : "Stock available"}
