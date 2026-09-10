@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -28,6 +28,9 @@ import {
   type BarcodeScanningResult,
 } from "expo-camera";
 import { AuthClient } from "./src/auth/authClient";
+import { openLocalDatabase } from "./src/storage/database";
+import { MovementRepository } from "./src/storage/movementRepository";
+import type { LocalMovement, MovementType } from "./src/domain/movement";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -36,6 +39,25 @@ Notifications.setNotificationHandler({
     shouldPlaySound: true,
     shouldSetBadge: false,
   }),
+});
+
+const noticeUi = StyleSheet.create({
+  card: {
+    position: "absolute", zIndex: 50, top: Platform.OS === "ios" ? 58 : 18,
+    left: 16, right: 16, flexDirection: "row", alignItems: "flex-start",
+    borderRadius: 20, padding: 15, borderWidth: 1, shadowColor: "#07162F",
+    shadowOpacity: 0.18, shadowRadius: 16, elevation: 10,
+  },
+  success: { backgroundColor: "#ECFDF7", borderColor: "#A7F3D0" },
+  warning: { backgroundColor: "#FFF8E8", borderColor: "#F9D98A" },
+  iconWrap: { width: 36, height: 36, borderRadius: 12, backgroundColor: "#07162F", alignItems: "center", justifyContent: "center", marginRight: 12 },
+  icon: { color: "#FFFFFF", fontSize: 18, fontWeight: "900" },
+  copy: { flex: 1, paddingTop: 1 },
+  title: { color: "#07162F", fontSize: 14, fontWeight: "900" },
+  text: { color: "#526079", fontSize: 12, lineHeight: 18, marginTop: 3 },
+  sync: { color: "#1458D4", fontSize: 12, fontWeight: "900", marginTop: 8 },
+  close: { paddingLeft: 10, paddingBottom: 10 },
+  closeText: { color: "#526079", fontSize: 24, lineHeight: 24 },
 });
 
 const API = (
@@ -86,6 +108,7 @@ type Subscription = {
 };
 type ScannedProduct = { id: number; name: string };
 type SetupMode = "business" | "store" | null;
+type AppNotice = { tone: "success" | "warning" | "info"; title: string; copy: string };
 
 export default function App() {
   const client = useMemo(() => new AuthClient(API), []),
@@ -880,13 +903,18 @@ function Dashboard({
     "stock_in" | "stock_out" | null
   >(null);
   const [setupMode, setSetupMode] = useState<SetupMode>(null);
+  const [userId, setUserId] = useState(0);
+  const [pendingSync, setPendingSync] = useState(0);
+  const [notice, setNotice] = useState<AppNotice | null>(null);
+  const movementRepository = useRef<MovementRepository | null>(null);
   const load = async () => {
     setLoading(true);
     try {
-      const me = await client.authenticated<{ organizations: Organization[] }>(
-          "me",
-        ),
+      const me = await client.authenticated<{ id: number; organizations: Organization[] }>(
+        "me",
+      ),
         organization = me.organizations[0];
+      setUserId(Number(me.id));
       if (!organization) {
         setOrg(null);
         setStore(null);
@@ -920,15 +948,33 @@ function Dashboard({
       ]);
       setStore(activeStore);
       setProducts(p.items);
-      setBalances(b.items);
+      const queued = movementRepository.current
+        ? await movementRepository.current.pending(organization.id, activeStore.id, 500)
+        : [];
+      const pendingByProduct = queued.reduce<Record<number, number>>((totals, item) => {
+        totals[item.productId] = (totals[item.productId] ?? 0) + item.quantityDelta;
+        return totals;
+      }, {});
+      const known = new Set(b.items.map((item) => Number(item.product_id)));
+      setBalances([
+        ...b.items.map((item) => ({
+          ...item,
+          quantity: Number(item.quantity) + (pendingByProduct[Number(item.product_id)] ?? 0),
+        })),
+        ...Object.entries(pendingByProduct)
+          .filter(([productId]) => !known.has(Number(productId)))
+          .map(([productId, quantity]) => ({ product_id: Number(productId), quantity })),
+      ]);
+      setPendingSync(queued.length);
       setMovements(m.items);
       setSubscription(billing);
       setSelected((current) => current ?? p.items[0]?.id ?? null);
     } catch (e) {
-      Alert.alert(
-        "Could not load inventory",
-        e instanceof Error ? e.message : "Please retry.",
-      );
+      setNotice({
+        tone: "warning",
+        title: "Working from this phone",
+        copy: "The internet is unavailable. You can keep scanning; saved changes will sync automatically.",
+      });
     } finally {
       setLoading(false);
     }
@@ -968,40 +1014,111 @@ function Dashboard({
     }
   };
   useEffect(() => {
-    load();
+    openLocalDatabase()
+      .then((database) => {
+        movementRepository.current = new MovementRepository(database);
+      })
+      .finally(load);
   }, []);
   useEffect(() => {
     SecureStore.getItemAsync("stoqenta.guide_complete").then((value) => {
       if (!value) setGuide(1);
     });
   }, []);
+  const movementApiType = (movementType: MovementType) =>
+    movementType === "STOCK_RECEIVED" ? "stock_in" : "stock_out";
+  const syncOne = async (movement: LocalMovement) => {
+    const repository = movementRepository.current;
+    if (!repository) return false;
+    try {
+      await repository.transition(movement.movementId, movement.syncStatus, "SYNCING");
+      await client.authenticated(`organizations/${movement.organizationId}/stock-movements`, {
+        method: "POST",
+        headers: { "Idempotency-Key": movement.movementId },
+        body: JSON.stringify({
+          store_id: movement.storeId,
+          product_id: movement.productId,
+          movement_type: movementApiType(movement.movementType),
+          quantity: Math.abs(movement.quantityDelta),
+          reason: "Recorded from the mobile offline-safe queue",
+        }),
+      });
+      await repository.transition(movement.movementId, "SYNCING", "SYNCED");
+      return true;
+    } catch (error) {
+      await repository.transition(
+        movement.movementId,
+        "SYNCING",
+        "PENDING",
+        error instanceof Error ? error.message : "sync_failed",
+      ).catch(() => undefined);
+      return false;
+    }
+  };
+  const refreshPendingCount = async () => {
+    if (!org || !store || !movementRepository.current) return;
+    setPendingSync((await movementRepository.current.pending(org.id, store.id, 500)).length);
+  };
+  const saveMovementLocalFirst = async (productId: number, units: number, movement: "stock_in" | "stock_out") => {
+    if (!org || !store || !movementRepository.current) return false;
+    let deviceId = await SecureStore.getItemAsync("stoqenta.device_id");
+    if (!deviceId) {
+      deviceId = Crypto.randomUUID();
+      await SecureStore.setItemAsync("stoqenta.device_id", deviceId);
+    }
+    const local = await movementRepository.current.append({
+      movementId: Crypto.randomUUID(), deviceId, organizationId: org.id, storeId: store.id,
+      userId, productId, variantId: 0, sessionId: null,
+      movementType: movement === "stock_in" ? "STOCK_RECEIVED" : "SALE_STOCK_OUT",
+      quantityDelta: movement === "stock_in" ? units : -units, reversesMovementId: null,
+    });
+    setBalances((current) => {
+      const existing = current.find((item) => Number(item.product_id) === productId);
+      return existing
+        ? current.map((item) => Number(item.product_id) === productId ? { ...item, quantity: Number(item.quantity) + local.quantityDelta } : item)
+        : [...current, { product_id: productId, quantity: local.quantityDelta }];
+    });
+    const synced = await syncOne(local);
+    await refreshPendingCount();
+    return synced;
+  };
+  const flushPending = async () => {
+    if (!org || !store || !movementRepository.current) return;
+    const queued = await movementRepository.current.pending(org.id, store.id, 100);
+    let completed = 0;
+    for (const movement of queued) {
+      if (!(await syncOne(movement))) break;
+      completed += 1;
+    }
+    await refreshPendingCount();
+    if (completed > 0) {
+      setNotice({ tone: "success", title: "Everything is synced", copy: `${completed} saved stock update(s) were uploaded securely.` });
+      await load();
+    }
+  };
+  useEffect(() => {
+    if (!org || !store) return;
+    refreshPendingCount().catch(() => undefined);
+    const timer = setInterval(() => flushPending().catch(() => undefined), 12000);
+    return () => clearInterval(timer);
+  }, [org?.id, store?.id]);
   const record = async () => {
     if (!org || !store || !selected) return;
     setLoading(true);
     try {
       const units = Math.max(1, Number(quantity) || 1),
         product = products.find((item) => item.id === selected);
-      await client.authenticated(`organizations/${org.id}/stock-movements`, {
-        method: "POST",
-        headers: { "Idempotency-Key": Crypto.randomUUID() },
-        body: JSON.stringify({
-          store_id: store.id,
-          product_id: selected,
-          movement_type: type,
-          quantity: units,
-        }),
-      });
-      await load();
+      const synced = await saveMovementLocalFirst(selected, units, type);
       setStockConfirmation({
         product: product?.name ?? "Product",
         quantity: units,
         movementType: type,
       });
+      setNotice(synced
+        ? { tone: "success", title: "Stock updated", copy: "Saved to your global Stoqenta workspace." }
+        : { tone: "warning", title: "Saved on this phone", copy: "Keep scanning. This update will sync automatically when the connection is available." });
     } catch (e) {
-      Alert.alert(
-        "Movement failed",
-        e instanceof Error ? e.message : "Please retry.",
-      );
+      setNotice({ tone: "warning", title: "Saved workflow needs attention", copy: e instanceof Error ? e.message : "Please retry." });
     } finally {
       setLoading(false);
     }
@@ -1011,6 +1128,14 @@ function Dashboard({
     scanQuantity: number,
   ): Promise<ScannedProduct | null> => {
     if (!org || !store) return null;
+    const cached = products.find((item) => item.barcode === result.data);
+    if (cached) {
+      setSelected(Number(cached.id));
+      await scanPlayer.seekTo(0).catch(() => undefined);
+      scanPlayer.play();
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      return { id: Number(cached.id), name: cached.name };
+    }
     try {
       const product = await client.authenticated<Product>(
         `organizations/${org.id}/products/barcode/${encodeURIComponent(result.data)}`,
@@ -1030,36 +1155,29 @@ function Dashboard({
         setNewProductName("");
         setNewSku("");
         setLinkProductId(null);
-      } else
-        Alert.alert(
-          "Scan failed",
-          e instanceof Error
-            ? e.message
-            : "Please check your connection and retry.",
-        );
+      } else {
+        setScannerOpen(false);
+        setNotice({
+          tone: "warning",
+          title: "Barcode lookup is offline",
+          copy: "Existing products saved on this phone still work. Connect once before creating this new barcode.",
+        });
+      }
       return null;
     }
   };
   const updateScannedStock = async (product: ScannedProduct, units: number) => {
     if (!org || !store) return false;
     try {
-      await client.authenticated(`organizations/${org.id}/stock-movements`, {
-        method: "POST",
-        headers: { "Idempotency-Key": Crypto.randomUUID() },
-        body: JSON.stringify({
-          store_id: store.id,
-          product_id: product.id,
-          movement_type: type,
-          quantity: units,
-        }),
-      });
-      await load();
+      const synced = await saveMovementLocalFirst(product.id, units, type);
+      setNotice(
+        synced
+          ? { tone: "success", title: "Scan saved", copy: `${units} unit${units === 1 ? "" : "s"} updated globally. Keep scanning.` }
+          : { tone: "warning", title: "Scan saved on this phone", copy: `${units} unit${units === 1 ? "" : "s"} recorded. It will sync automatically when internet returns.` },
+      );
       return true;
     } catch (e) {
-      Alert.alert(
-        "Update failed",
-        e instanceof Error ? e.message : "Please retry.",
-      );
+      setNotice({ tone: "warning", title: "Could not save this scan", copy: e instanceof Error ? e.message : "Please scan again." });
       return false;
     }
   };
@@ -1134,10 +1252,11 @@ function Dashboard({
         barcodeLinked: linked,
       });
     } catch (e) {
-      Alert.alert(
-        "Product could not be saved",
-        e instanceof Error ? e.message : "Please retry.",
-      );
+      setNotice({
+        tone: "warning",
+        title: "New product needs internet once",
+        copy: "Reconnect to create this barcode globally. Existing products can still be stocked and sold offline.",
+      });
     } finally {
       setCreatingProduct(false);
     }
@@ -1353,6 +1472,25 @@ function Dashboard({
         confirmation={stockConfirmation}
         onClose={() => setStockConfirmation(null)}
       />
+      {notice && (
+        <View style={[noticeUi.card, notice.tone === "warning" ? noticeUi.warning : noticeUi.success]}>
+          <View style={noticeUi.iconWrap}>
+            <Text style={noticeUi.icon}>{notice.tone === "warning" ? "!" : "✓"}</Text>
+          </View>
+          <View style={noticeUi.copy}>
+            <Text style={noticeUi.title}>{notice.title}</Text>
+            <Text style={noticeUi.text}>{notice.copy}</Text>
+            {pendingSync > 0 && (
+              <Pressable onPress={() => flushPending().catch(() => undefined)}>
+                <Text style={noticeUi.sync}>Sync now · {pendingSync} waiting</Text>
+              </Pressable>
+            )}
+          </View>
+          <Pressable style={noticeUi.close} onPress={() => setNotice(null)}>
+            <Text style={noticeUi.closeText}>×</Text>
+          </Pressable>
+        </View>
+      )}
       <ScrollView
         refreshControl={
           <RefreshControl refreshing={loading} onRefresh={load} />
