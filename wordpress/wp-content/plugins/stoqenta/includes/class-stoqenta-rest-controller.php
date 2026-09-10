@@ -108,14 +108,14 @@ final class Rest_Controller
         return new WP_REST_Response(array(
             'checked_at' => gmdate('c'),
             'android' => array(
-                'version' => '0.4.3',
-                'build' => 7,
+                'version' => '0.4.4',
+                'build' => 8,
                 'available' => true,
                 'required' => false,
-                'url' => plugins_url('downloads/Stoqenta-Android-0.4.3-global-arm64.apk', STOQENTA_PLUGIN_FILE),
-                'notes' => 'Update alerts and the latest inventory workflow improvements.',
+                'url' => plugins_url('downloads/Stoqenta-Android-0.4.4-global-arm64.apk', STOQENTA_PLUGIN_FILE),
+                'notes' => 'Seamless store setup, update alerts, and the latest inventory workflow improvements.',
             ),
-            'ios' => array('version' => '0.4.3', 'build' => 7, 'available' => false, 'required' => false, 'url' => '', 'notes' => 'App Store/TestFlight release pending Apple signing.'),
+            'ios' => array('version' => '0.4.4', 'build' => 8, 'available' => false, 'required' => false, 'url' => '', 'notes' => 'App Store/TestFlight release pending Apple signing.'),
             'windows' => array(
                 'version' => '0.4.0',
                 'build' => 4,

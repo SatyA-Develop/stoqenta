@@ -58,7 +58,7 @@ final class Marketing_Site
         $icon = esc_url(plugins_url('assets/stoqenta-icon.png', STOQENTA_PLUGIN_FILE));
         $app = esc_url(home_url('/register/'));
         $login = esc_url(home_url('/login/'));
-        $android = esc_url(plugins_url('downloads/Stoqenta-Android-0.4.3-global-arm64.apk', STOQENTA_PLUGIN_FILE));
+        $android = esc_url(plugins_url('downloads/Stoqenta-Android-0.4.4-global-arm64.apk', STOQENTA_PLUGIN_FILE));
         $windows = esc_url(plugins_url('downloads/Stoqenta-Setup-0.4.0.exe', STOQENTA_PLUGIN_FILE));
         ob_start(); ?>
         <div class="stq-site">
@@ -68,7 +68,7 @@ final class Marketing_Site
                 <div class="stq-site-actions"><a class="stq-link-button" href="<?php echo $android; ?>">Download Android</a><a class="stq-link-button" href="<?php echo $login; ?>">Log in</a><a class="stq-site-button" href="<?php echo $app; ?>">Start 30 days free</a></div>
             </nav>
             <main>
-                <aside class="stq-release-notice"><strong>New releases</strong><span>Update alerts are now built in. Android 0.4.3 and Windows 0.4.0 are available for testing; iOS and macOS follow after Apple signing.</span><a href="<?php echo $android; ?>">Android ↓</a><a href="<?php echo $windows; ?>">Windows ↓</a></aside>
+                <aside class="stq-release-notice"><strong>New releases</strong><span>Update alerts are now built in. Android 0.4.4 and Windows 0.4.0 are available for testing; iOS and macOS follow after Apple signing.</span><a href="<?php echo $android; ?>">Android ↓</a><a href="<?php echo $windows; ?>">Windows ↓</a></aside>
                 <section class="stq-hero">
                     <div class="stq-hero-copy">
                         <span class="stq-eyebrow"><i></i> Inventory intelligence for modern retail</span>

@@ -101,6 +101,16 @@ final class Admin_App
                     <button class="stq-button" type="submit">Create business</button>
                 </form>
             </section>
+            <section id="stq-store-setup" class="stq-card" hidden>
+                <span class="stq-card-kicker">ONE-MINUTE SETUP</span>
+                <h2><?php esc_html_e('Create your first store', 'stoqenta'); ?></h2>
+                <p><?php esc_html_e('Your login and business are ready. Add one store to open the inventory workspace.', 'stoqenta'); ?></p>
+                <form id="stq-store-form" class="stq-form-grid">
+                    <label>Store name<input name="name" required value="Main Store" placeholder="Main Store"></label>
+                    <label>Store code<input name="code" required value="MAIN" maxlength="32" placeholder="MAIN"></label>
+                    <button class="stq-button" type="submit">Create store and continue</button>
+                </form>
+            </section>
             <main id="stq-workspace" hidden>
                 <section class="stq-welcome" data-tour="overview">
                     <div><span class="stq-eyebrow">YOUR STORE, TODAY</span><h2>Good decisions start with clear stock.</h2><p>Add products, record every movement, and spot inventory risk before shelves become empty.</p></div>
