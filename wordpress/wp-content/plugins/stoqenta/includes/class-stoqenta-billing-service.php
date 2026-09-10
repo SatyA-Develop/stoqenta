@@ -50,9 +50,10 @@ final class Billing_Service
             'grace_ends_at' => gmdate('c', $grace_end),
             'grace_days_remaining' => 'grace_period' === $status ? max(0, (int) ceil(($grace_end - $now) / DAY_IN_SECONDS)) : 0,
             'access_allowed' => $access_allowed,
+            'payment_due' => in_array($status, array('grace_period', 'payment_required'), true),
             'notice' => 'grace_period' === $status
                 ? sprintf('Payment is due. Inventory updates remain available for %d more day(s).', max(0, (int) ceil(($grace_end - $now) / DAY_IN_SECONDS)))
-                : ('payment_required' === $status ? 'The 7-day payment notice period has ended. Subscribe to resume inventory updates.' : ''),
+                : ('payment_required' === $status ? 'The 7-day payment notice period has ended. Subscribe to resume inventory updates.' : ('trialing' === $status ? sprintf('No payment is needed now. Your free trial has %d day(s) remaining; we will inform you before ₹999 becomes due.', max(0, (int) ceil(($trial_end - $now) / DAY_IN_SECONDS))) : '')),
             'price' => array('amount' => self::PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹999', 'interval' => 'month'),
             'gateway' => 'razorpay',
             'gateway_configured' => $this->configured(),
@@ -79,6 +80,9 @@ final class Billing_Service
         }
 
         $summary = $this->summary($organization_id);
+        if ('trialing' === $summary['status']) {
+            throw new RuntimeException('trial_payment_not_due');
+        }
         $start_at = max(time() + 300, strtotime((string) $summary['trial_ends_at']) ?: time() + 300);
         $response = wp_remote_post('https://api.razorpay.com/v1/subscriptions', array(
             'timeout' => 25,

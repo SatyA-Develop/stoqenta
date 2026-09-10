@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Stoqenta Core
  * Description: Multi-tenant inventory intelligence foundation for Stoqenta.
- * Version: 0.3.8
+ * Version: 0.3.9
  * Requires at least: 6.5
  * Requires PHP: 8.1
  * Author: Stoqenta
@@ -15,7 +15,7 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
-define('STOQENTA_VERSION', '0.3.8');
+define('STOQENTA_VERSION', '0.3.9');
 define('STOQENTA_PLUGIN_FILE', __FILE__);
 define('STOQENTA_PLUGIN_DIR', plugin_dir_path(__FILE__));
 

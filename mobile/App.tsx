@@ -935,6 +935,13 @@ function Dashboard({
   };
   const openBilling = async () => {
     if (!org || !subscription) return;
+    if (subscription.status === "trialing") {
+      Alert.alert(
+        "Your trial is completely free",
+        `No payment is needed now. You have ${subscription.trial_days_remaining} free day(s) remaining. We will inform you before ₹999 becomes due.`,
+      );
+      return;
+    }
     if (!subscription.gateway_configured) {
       Alert.alert(
         "Razorpay setup pending",
@@ -1391,10 +1398,12 @@ function Dashboard({
             <Pressable
               style={billingUi.button}
               onPress={openBilling}
-              disabled={billingBusy}
+              disabled={billingBusy || subscription.status === "trialing"}
             >
               <Text style={billingUi.buttonText}>
-                {billingBusy
+                {subscription.status === "trialing"
+                  ? `No payment needed · ${subscription.trial_days_remaining} free days left`
+                  : billingBusy
                   ? "Opening…"
                   : subscription.gateway_configured
                     ? subscription.status === "active"

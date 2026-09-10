@@ -1,32 +1,481 @@
-(()=>{'use strict';const cfg=window.stoqentaLocal;const $=s=>document.querySelector(s);let products=[],balances=[],movements=[],subscription=null;
-const api=async(path,options={})=>{const response=await fetch(cfg.apiBase+path,{...options,headers:{'Content-Type':'application/json','X-WP-Nonce':cfg.nonce,...(options.headers||{})}});const data=await response.json();if(!response.ok)throw new Error(data.message||'Request failed');return data};
-const message=(text,error=false)=>{const el=$('#stq-message');el.textContent=text;el.classList.toggle('error',error);el.hidden=false;setTimeout(()=>el.hidden=true,5000)};
-const formObject=form=>Object.fromEntries(new FormData(form).entries());
-async function bootstrap(){try{const [me,categories]=await Promise.all([api('me'),api('business-categories')]);$('#stq-category').innerHTML=categories.items.map(c=>`<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');if(!me.organizations.length){$('#stq-setup').hidden=false;return}$('#stq-organization').innerHTML=me.organizations.map(o=>`<option value="${o.id}">${escapeHtml(o.name)}</option>`).join('');await loadStores()}catch(e){message(e.message,true)}}
-async function loadStores(){const org=$('#stq-organization').value;const [data,billing]=await Promise.all([api(`organizations/${org}/stores`),api(`organizations/${org}/subscription`)]);subscription=billing;if(!data.items.length){$('#stq-workspace').hidden=true;$('#stq-store-setup').hidden=false;return}$('#stq-store-setup').hidden=true;$('#stq-workspace').hidden=false;$('#stq-store').innerHTML=data.items.map(s=>`<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');renderBilling();await refresh();maybeStartTour()}
-function renderBilling(){if(!subscription)return;const status=subscription.status,ends=new Date(subscription.trial_ends_at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}),labels={active:['SUBSCRIPTION ACTIVE','Your plan renews automatically'],grace_period:['PAYMENT NOTICE',`${subscription.grace_days_remaining} days to complete payment`],payment_required:['PAYMENT REQUIRED','Inventory updates are paused'],trialing:['30-DAY FREE TRIAL',`${subscription.trial_days_remaining} days free remaining`]},label=labels[status]||labels.trialing;$('#stq-billing-kicker').textContent=label[0];$('#stq-billing-title').textContent=label[1];$('#stq-billing-copy').textContent=subscription.notice||`₹999 per month after ${ends}. Payments are securely handled by Razorpay.`;const button=$('#stq-billing-button');button.disabled=false;button.textContent=subscription.gateway_configured?(status==='active'?'Manage billing':'Pay ₹999 securely'):'Razorpay setup pending'}
-async function openBilling(){if(!subscription)return;if(!subscription.gateway_configured){message('Stoqenta has one plan: 30 days free, then ₹999 per month, with a 7-day payment notice period. Razorpay setup is pending.');return}const button=$('#stq-billing-button');button.disabled=true;try{const checkout=await api(`organizations/${$('#stq-organization').value}/subscription/checkout`,{method:'POST'});if(!checkout.checkout_url)throw new Error('Checkout link is not available.');window.open(checkout.checkout_url,'_blank','noopener')}catch(error){message(error.message,true)}finally{button.disabled=false}}
-async function refresh(){const org=$('#stq-organization').value,store=$('#stq-store').value;if(!org||!store)return;const [p,b,m]=await Promise.all([api(`organizations/${org}/products?per_page=100`),api(`organizations/${org}/inventory?store_id=${store}`),api(`organizations/${org}/stock-movements?store_id=${store}&per_page=100`)]);products=p.items;balances=b.items;movements=m.items;render()}
-function render(){const byId=new Map(balances.map(b=>[String(b.product_id),b]));$('#stq-product-count').textContent=products.length;$('#stq-unit-count').textContent=balances.reduce((n,b)=>n+Number(b.quantity),0).toFixed(2);$('#stq-low-count').textContent=products.filter(p=>Number((byId.get(String(p.id))||{}).quantity||0)<=Number(p.minimum_stock||0)).length;$('#stq-movement-product').innerHTML=products.map(p=>`<option value="${p.id}">${escapeHtml(p.name)}${p.sku?' — '+escapeHtml(p.sku):''}</option>`).join('');$('#stq-inventory-body').innerHTML=products.map(p=>{const qty=Number((byId.get(String(p.id))||{}).quantity||0),min=Number(p.minimum_stock||0),state=qty<=0?['Out of stock','out']:qty<=min?['Low stock','low']:['Good stock','good'];return `<tr><td>${escapeHtml(p.name)}</td><td>${escapeHtml(p.sku||'—')}</td><td>${escapeHtml(p.barcode||'—')}</td><td>${qty.toFixed(2)}</td><td class="stq-status ${state[1]}">${state[0]}</td></tr>`}).join('')||'<tr><td colspan="5">No products yet. Add your first product above.</td></tr>';renderIntelligence(byId)}
-function renderIntelligence(byId){const sold=new Map;movements.forEach(m=>{const delta=Number(m.quantity_delta);if(delta<0)sold.set(String(m.product_id),(sold.get(String(m.product_id))||0)+Math.abs(delta))});const ranked=products.map(p=>({product:p,stock:Number((byId.get(String(p.id))||{}).quantity||0),sold:sold.get(String(p.id))||0})).sort((a,b)=>b.sold-a.sold),active=ranked.filter(x=>x.sold>0),best=active[0],average=active.length?active.reduce((n,x)=>n+x.sold,0)/active.length:0,notices=[];ranked.forEach((x,index)=>{const min=Number(x.product.minimum_stock||0);if(x.stock<=0)notices.push({level:'urgent',title:`Restock ${x.product.name} now`,copy:`Out of stock after ${x.sold} units sold or removed.`});else if(x.stock<=Math.max(min,x.sold*.35))notices.push({level:'warning',title:`${x.product.name} is running low`,copy:`${x.stock} remaining. Recent Stock Out is ${x.sold}; consider replenishing soon.`});else if(index===0&&x.sold>0)notices.push({level:'good',title:`${x.product.name} is your best seller`,copy:`${x.sold} units sold or removed in the current activity window.`});else if(x.sold>=average&&x.sold>0)notices.push({level:'info',title:`${x.product.name} is an average mover`,copy:`${x.sold} units moved out, close to the store average of ${average.toFixed(1)}.`})});$('#stq-ai-summary').innerHTML=`<span><strong>${best?escapeHtml(best.product.name):'Waiting for sales'}</strong>Best seller</span><span><strong>${ranked.filter(x=>x.stock<=Number(x.product.minimum_stock||0)).length}</strong>Need attention</span><span><strong>${active.length}</strong>Products selling</span>`;$('#stq-ai-notices').innerHTML=notices.slice(0,6).map(n=>`<article class="stq-ai-notice ${n.level}"><span>${n.level==='urgent'?'!':n.level==='good'?'★':'↗'}</span><div><strong>${escapeHtml(n.title)}</strong><p>${escapeHtml(n.copy)}</p></div></article>`).join('')||'<p class="stq-ai-empty">Record Stock Out transactions to unlock selling insights.</p>';sendInventoryNotice(notices)}
-function sendInventoryNotice(notices){if(!notices.length||!('Notification'in window)||Notification.permission!=='granted')return;const urgent=notices.find(n=>n.level==='urgent'||n.level==='warning');if(!urgent)return;const key=`stoqenta_notice_${new Date().toISOString().slice(0,10)}_${urgent.title}`;if(localStorage.getItem(key))return;new Notification('Stoqenta inventory notice',{body:`${urgent.title}. ${urgent.copy}`});localStorage.setItem(key,'1')}
-const escapeHtml=v=>String(v).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
-$('#stq-organization-form').addEventListener('submit',async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;try{const data=formObject(e.target);data.business_category_id=Number(data.business_category_id);await api('organizations',{method:'POST',body:JSON.stringify(data)});location.reload()}catch(err){message(err.message,true)}finally{button.disabled=false}});
-$('#stq-store-form').addEventListener('submit',async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;try{const data=formObject(e.target);data.code=String(data.code||'MAIN').toUpperCase().replace(/[^A-Z0-9_-]/g,'');await api(`organizations/${$('#stq-organization').value}/stores`,{method:'POST',body:JSON.stringify(data)});message('Store created. Opening your inventory workspace…');await loadStores()}catch(err){message(err.message,true)}finally{button.disabled=false}});
-$('#stq-product-form').addEventListener('submit',async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;try{const data=formObject(e.target);data.minimum_stock=Number(data.minimum_stock);await api(`organizations/${$('#stq-organization').value}/products`,{method:'POST',body:JSON.stringify(data)});e.target.reset();message('Product added.');await refresh()}catch(err){message(err.message,true)}finally{button.disabled=false}});
-$('#stq-movement-form').addEventListener('submit',async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;try{const data=formObject(e.target);data.product_id=Number(data.product_id);data.store_id=Number($('#stq-store').value);data.quantity=Number(data.quantity);await api(`organizations/${$('#stq-organization').value}/stock-movements`,{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify(data)});message('Stock movement recorded.');await refresh()}catch(err){message(err.message,true)}finally{button.disabled=false}});
-$('#stq-billing-button').addEventListener('click',openBilling);
-const tourSteps=[
-{target:'overview',title:'Welcome to your workspace',copy:'This overview keeps the most important store actions one click away.'},
-{target:'store',title:'Choose the correct store',copy:'Always confirm the business and store before recording inventory.'},
-{target:'metrics',title:'See stock health instantly',copy:'Products, total units, and low-stock risk update whenever a movement is confirmed.'},
-{target:'product',title:'Add your catalogue',copy:'Create each product with its SKU, barcode, unit, and minimum stock level.'},
-{target:'movement',title:'Record Stock In or Stock Out',copy:'Select a product and movement. Inventory changes only when you press Confirm movement.'},
-{target:'inventory',title:'Review live balances',copy:'Use the inventory list to spot low and out-of-stock products before ordering.'}
-];let tourIndex=0;
-function showTourStep(){document.querySelectorAll('.stq-tour-focus').forEach(el=>el.classList.remove('stq-tour-focus'));const step=tourSteps[tourIndex],target=document.querySelector(`[data-tour="${step.target}"]`),tour=$('#stq-tour'),popover=tour.querySelector('.stq-tour-popover');if(!target)return finishTour();target.classList.add('stq-tour-focus');target.scrollIntoView({behavior:'smooth',block:'center'});tour.hidden=false;$('#stq-tour-count').textContent=`STEP ${tourIndex+1} OF ${tourSteps.length}`;$('#stq-tour-title').textContent=step.title;$('#stq-tour-copy').textContent=step.copy;$('#stq-tour-next').textContent=tourIndex===tourSteps.length-1?'Finish':'Next';requestAnimationFrame(()=>{const rect=target.getBoundingClientRect(),mobile=innerWidth<=900;if(!mobile){popover.style.top=`${Math.min(innerHeight-popover.offsetHeight-20,Math.max(20,rect.bottom+14))}px`;popover.style.left=`${Math.min(innerWidth-popover.offsetWidth-20,Math.max(20,rect.left))}px`}})}
-function startTour(){tourIndex=0;showTourStep()}function finishTour(){document.querySelectorAll('.stq-tour-focus').forEach(el=>el.classList.remove('stq-tour-focus'));$('#stq-tour').hidden=true;localStorage.setItem('stoqenta_tour_complete','1')}function maybeStartTour(){if(localStorage.getItem('stoqenta_tour_complete')!=='1')setTimeout(startTour,500)}
-$('#stq-tour-next').addEventListener('click',()=>{if(++tourIndex>=tourSteps.length)finishTour();else showTourStep()});$('#stq-tour-skip').addEventListener('click',finishTour);$('#stq-tour-start').addEventListener('click',startTour);
-document.querySelectorAll('[data-movement]').forEach(button=>button.addEventListener('click',()=>{const type=$('#stq-movement-type');type.value=button.dataset.movement;document.querySelector('[data-tour="movement"]').scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>type.focus(),350)}));document.querySelectorAll('[data-scroll]').forEach(button=>button.addEventListener('click',()=>document.querySelector(`[data-tour="${button.dataset.scroll}"]`)?.scrollIntoView({behavior:'smooth',block:'start'})));
-$('#stq-enable-notices').addEventListener('click',async()=>{if(!('Notification'in window))return message('Desktop notices are not supported on this device.',true);const permission=await Notification.requestPermission();message(permission==='granted'?'Desktop inventory notices enabled.':'Notification permission was not granted.',permission!=='granted')});
-$('#stq-organization').addEventListener('change',loadStores);$('#stq-store').addEventListener('change',refresh);$('#stq-refresh').addEventListener('click',refresh);bootstrap();})();
+(() => {
+  "use strict";
+  const cfg = window.stoqentaLocal;
+  const $ = (s) => document.querySelector(s);
+  let products = [],
+    balances = [],
+    movements = [],
+    subscription = null;
+  const api = async (path, options = {}) => {
+    const response = await fetch(cfg.apiBase + path, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        "X-WP-Nonce": cfg.nonce,
+        ...(options.headers || {}),
+      },
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || "Request failed");
+    return data;
+  };
+  const message = (text, error = false) => {
+    const el = $("#stq-message");
+    el.textContent = text;
+    el.classList.toggle("error", error);
+    el.hidden = false;
+    setTimeout(() => (el.hidden = true), 5000);
+  };
+  const formObject = (form) => Object.fromEntries(new FormData(form).entries());
+  async function bootstrap() {
+    try {
+      const [me, categories] = await Promise.all([
+        api("me"),
+        api("business-categories"),
+      ]);
+      $("#stq-category").innerHTML = categories.items
+        .map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`)
+        .join("");
+      if (!me.organizations.length) {
+        $("#stq-setup").hidden = false;
+        return;
+      }
+      $("#stq-organization").innerHTML = me.organizations
+        .map((o) => `<option value="${o.id}">${escapeHtml(o.name)}</option>`)
+        .join("");
+      await loadStores();
+    } catch (e) {
+      message(e.message, true);
+    }
+  }
+  async function loadStores() {
+    const org = $("#stq-organization").value;
+    const [data, billing] = await Promise.all([
+      api(`organizations/${org}/stores`),
+      api(`organizations/${org}/subscription`),
+    ]);
+    subscription = billing;
+    if (!data.items.length) {
+      $("#stq-workspace").hidden = true;
+      $("#stq-store-setup").hidden = false;
+      return;
+    }
+    $("#stq-store-setup").hidden = true;
+    $("#stq-workspace").hidden = false;
+    $("#stq-store").innerHTML = data.items
+      .map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`)
+      .join("");
+    renderBilling();
+    await refresh();
+    maybeStartTour();
+  }
+  function renderBilling() {
+    if (!subscription) return;
+    const status = subscription.status,
+      ends = new Date(subscription.trial_ends_at).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      }),
+      labels = {
+        active: ["SUBSCRIPTION ACTIVE", "Your plan renews automatically"],
+        grace_period: [
+          "PAYMENT NOTICE",
+          `${subscription.grace_days_remaining} days to complete payment`,
+        ],
+        payment_required: ["PAYMENT REQUIRED", "Inventory updates are paused"],
+        trialing: [
+          "30-DAY FREE TRIAL",
+          `${subscription.trial_days_remaining} days free remaining`,
+        ],
+      },
+      label = labels[status] || labels.trialing;
+    $("#stq-billing-kicker").textContent = label[0];
+    $("#stq-billing-title").textContent = label[1];
+    $("#stq-billing-copy").textContent =
+      subscription.notice ||
+      `₹999 per month after ${ends}. Payments are securely handled by Razorpay.`;
+    const button = $("#stq-billing-button");
+    button.disabled = status === "trialing";
+    button.textContent = status === "trialing"
+      ? `No payment needed · due after ${ends}`
+      : subscription.gateway_configured
+      ? status === "active"
+        ? "Manage billing"
+        : "Pay ₹999 securely"
+      : "Razorpay setup pending";
+  }
+  async function openBilling() {
+    if (!subscription) return;
+    if (subscription.status === "trialing") {
+      message(
+        "No payment is needed during your 30-day free trial. We will inform you before ₹999 becomes due.",
+      );
+      return;
+    }
+    if (!subscription.gateway_configured) {
+      message(
+        "Stoqenta has one plan: 30 days free, then ₹999 per month, with a 7-day payment notice period. Razorpay setup is pending.",
+      );
+      return;
+    }
+    const button = $("#stq-billing-button");
+    button.disabled = true;
+    try {
+      const checkout = await api(
+        `organizations/${$("#stq-organization").value}/subscription/checkout`,
+        { method: "POST" },
+      );
+      if (!checkout.checkout_url)
+        throw new Error("Checkout link is not available.");
+      window.open(checkout.checkout_url, "_blank", "noopener");
+    } catch (error) {
+      message(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+  async function refresh() {
+    const org = $("#stq-organization").value,
+      store = $("#stq-store").value;
+    if (!org || !store) return;
+    const [p, b, m] = await Promise.all([
+      api(`organizations/${org}/products?per_page=100`),
+      api(`organizations/${org}/inventory?store_id=${store}`),
+      api(
+        `organizations/${org}/stock-movements?store_id=${store}&per_page=100`,
+      ),
+    ]);
+    products = p.items;
+    balances = b.items;
+    movements = m.items;
+    render();
+  }
+  function render() {
+    const byId = new Map(balances.map((b) => [String(b.product_id), b]));
+    $("#stq-product-count").textContent = products.length;
+    $("#stq-unit-count").textContent = balances
+      .reduce((n, b) => n + Number(b.quantity), 0)
+      .toFixed(2);
+    $("#stq-low-count").textContent = products.filter(
+      (p) =>
+        Number((byId.get(String(p.id)) || {}).quantity || 0) <=
+        Number(p.minimum_stock || 0),
+    ).length;
+    $("#stq-movement-product").innerHTML = products
+      .map(
+        (p) =>
+          `<option value="${p.id}">${escapeHtml(p.name)}${p.sku ? " — " + escapeHtml(p.sku) : ""}</option>`,
+      )
+      .join("");
+    $("#stq-inventory-body").innerHTML =
+      products
+        .map((p) => {
+          const qty = Number((byId.get(String(p.id)) || {}).quantity || 0),
+            min = Number(p.minimum_stock || 0),
+            state =
+              qty <= 0
+                ? ["Out of stock", "out"]
+                : qty <= min
+                  ? ["Low stock", "low"]
+                  : ["Good stock", "good"];
+          return `<tr><td>${escapeHtml(p.name)}</td><td>${escapeHtml(p.sku || "—")}</td><td>${escapeHtml(p.barcode || "—")}</td><td>${qty.toFixed(2)}</td><td class="stq-status ${state[1]}">${state[0]}</td></tr>`;
+        })
+        .join("") ||
+      '<tr><td colspan="5">No products yet. Add your first product above.</td></tr>';
+    renderIntelligence(byId);
+  }
+  function renderIntelligence(byId) {
+    const sold = new Map();
+    movements.forEach((m) => {
+      const delta = Number(m.quantity_delta);
+      if (delta < 0)
+        sold.set(
+          String(m.product_id),
+          (sold.get(String(m.product_id)) || 0) + Math.abs(delta),
+        );
+    });
+    const ranked = products
+        .map((p) => ({
+          product: p,
+          stock: Number((byId.get(String(p.id)) || {}).quantity || 0),
+          sold: sold.get(String(p.id)) || 0,
+        }))
+        .sort((a, b) => b.sold - a.sold),
+      active = ranked.filter((x) => x.sold > 0),
+      best = active[0],
+      average = active.length
+        ? active.reduce((n, x) => n + x.sold, 0) / active.length
+        : 0,
+      notices = [];
+    ranked.forEach((x, index) => {
+      const min = Number(x.product.minimum_stock || 0);
+      if (x.stock <= 0)
+        notices.push({
+          level: "urgent",
+          title: `Restock ${x.product.name} now`,
+          copy: `Out of stock after ${x.sold} units sold or removed.`,
+        });
+      else if (x.stock <= Math.max(min, x.sold * 0.35))
+        notices.push({
+          level: "warning",
+          title: `${x.product.name} is running low`,
+          copy: `${x.stock} remaining. Recent Stock Out is ${x.sold}; consider replenishing soon.`,
+        });
+      else if (index === 0 && x.sold > 0)
+        notices.push({
+          level: "good",
+          title: `${x.product.name} is your best seller`,
+          copy: `${x.sold} units sold or removed in the current activity window.`,
+        });
+      else if (x.sold >= average && x.sold > 0)
+        notices.push({
+          level: "info",
+          title: `${x.product.name} is an average mover`,
+          copy: `${x.sold} units moved out, close to the store average of ${average.toFixed(1)}.`,
+        });
+    });
+    $("#stq-ai-summary").innerHTML =
+      `<span><strong>${best ? escapeHtml(best.product.name) : "Waiting for sales"}</strong>Best seller</span><span><strong>${ranked.filter((x) => x.stock <= Number(x.product.minimum_stock || 0)).length}</strong>Need attention</span><span><strong>${active.length}</strong>Products selling</span>`;
+    $("#stq-ai-notices").innerHTML =
+      notices
+        .slice(0, 6)
+        .map(
+          (n) =>
+            `<article class="stq-ai-notice ${n.level}"><span>${n.level === "urgent" ? "!" : n.level === "good" ? "★" : "↗"}</span><div><strong>${escapeHtml(n.title)}</strong><p>${escapeHtml(n.copy)}</p></div></article>`,
+        )
+        .join("") ||
+      '<p class="stq-ai-empty">Record Stock Out transactions to unlock selling insights.</p>';
+    sendInventoryNotice(notices);
+  }
+  function sendInventoryNotice(notices) {
+    if (
+      !notices.length ||
+      !("Notification" in window) ||
+      Notification.permission !== "granted"
+    )
+      return;
+    const urgent = notices.find(
+      (n) => n.level === "urgent" || n.level === "warning",
+    );
+    if (!urgent) return;
+    const key = `stoqenta_notice_${new Date().toISOString().slice(0, 10)}_${urgent.title}`;
+    if (localStorage.getItem(key)) return;
+    new Notification("Stoqenta inventory notice", {
+      body: `${urgent.title}. ${urgent.copy}`,
+    });
+    localStorage.setItem(key, "1");
+  }
+  const escapeHtml = (v) =>
+    String(v).replace(
+      /[&<>'"]/g,
+      (c) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          "'": "&#39;",
+          '"': "&quot;",
+        })[c],
+    );
+  $("#stq-organization-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = e.submitter;
+    button.disabled = true;
+    try {
+      const data = formObject(e.target);
+      data.business_category_id = Number(data.business_category_id);
+      await api("organizations", {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
+      location.reload();
+    } catch (err) {
+      message(err.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("#stq-store-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = e.submitter;
+    button.disabled = true;
+    try {
+      const data = formObject(e.target);
+      data.code = String(data.code || "MAIN")
+        .toUpperCase()
+        .replace(/[^A-Z0-9_-]/g, "");
+      await api(`organizations/${$("#stq-organization").value}/stores`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
+      message("Store created. Opening your inventory workspace…");
+      await loadStores();
+    } catch (err) {
+      message(err.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("#stq-product-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = e.submitter;
+    button.disabled = true;
+    try {
+      const data = formObject(e.target);
+      data.minimum_stock = Number(data.minimum_stock);
+      await api(`organizations/${$("#stq-organization").value}/products`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
+      e.target.reset();
+      message("Product added.");
+      await refresh();
+    } catch (err) {
+      message(err.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("#stq-movement-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = e.submitter;
+    button.disabled = true;
+    try {
+      const data = formObject(e.target);
+      data.product_id = Number(data.product_id);
+      data.store_id = Number($("#stq-store").value);
+      data.quantity = Number(data.quantity);
+      await api(
+        `organizations/${$("#stq-organization").value}/stock-movements`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": crypto.randomUUID() },
+          body: JSON.stringify(data),
+        },
+      );
+      message("Stock movement recorded.");
+      await refresh();
+    } catch (err) {
+      message(err.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("#stq-billing-button").addEventListener("click", openBilling);
+  const tourSteps = [
+    {
+      target: "overview",
+      title: "Welcome to your workspace",
+      copy: "This overview keeps the most important store actions one click away.",
+    },
+    {
+      target: "store",
+      title: "Choose the correct store",
+      copy: "Always confirm the business and store before recording inventory.",
+    },
+    {
+      target: "metrics",
+      title: "See stock health instantly",
+      copy: "Products, total units, and low-stock risk update whenever a movement is confirmed.",
+    },
+    {
+      target: "product",
+      title: "Add your catalogue",
+      copy: "Create each product with its SKU, barcode, unit, and minimum stock level.",
+    },
+    {
+      target: "movement",
+      title: "Record Stock In or Stock Out",
+      copy: "Select a product and movement. Inventory changes only when you press Confirm movement.",
+    },
+    {
+      target: "inventory",
+      title: "Review live balances",
+      copy: "Use the inventory list to spot low and out-of-stock products before ordering.",
+    },
+  ];
+  let tourIndex = 0;
+  function showTourStep() {
+    document
+      .querySelectorAll(".stq-tour-focus")
+      .forEach((el) => el.classList.remove("stq-tour-focus"));
+    const step = tourSteps[tourIndex],
+      target = document.querySelector(`[data-tour="${step.target}"]`),
+      tour = $("#stq-tour"),
+      popover = tour.querySelector(".stq-tour-popover");
+    if (!target) return finishTour();
+    target.classList.add("stq-tour-focus");
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    tour.hidden = false;
+    $("#stq-tour-count").textContent =
+      `STEP ${tourIndex + 1} OF ${tourSteps.length}`;
+    $("#stq-tour-title").textContent = step.title;
+    $("#stq-tour-copy").textContent = step.copy;
+    $("#stq-tour-next").textContent =
+      tourIndex === tourSteps.length - 1 ? "Finish" : "Next";
+    requestAnimationFrame(() => {
+      const rect = target.getBoundingClientRect(),
+        mobile = innerWidth <= 900;
+      if (!mobile) {
+        popover.style.top = `${Math.min(innerHeight - popover.offsetHeight - 20, Math.max(20, rect.bottom + 14))}px`;
+        popover.style.left = `${Math.min(innerWidth - popover.offsetWidth - 20, Math.max(20, rect.left))}px`;
+      }
+    });
+  }
+  function startTour() {
+    tourIndex = 0;
+    showTourStep();
+  }
+  function finishTour() {
+    document
+      .querySelectorAll(".stq-tour-focus")
+      .forEach((el) => el.classList.remove("stq-tour-focus"));
+    $("#stq-tour").hidden = true;
+    localStorage.setItem("stoqenta_tour_complete", "1");
+  }
+  function maybeStartTour() {
+    if (localStorage.getItem("stoqenta_tour_complete") !== "1")
+      setTimeout(startTour, 500);
+  }
+  $("#stq-tour-next").addEventListener("click", () => {
+    if (++tourIndex >= tourSteps.length) finishTour();
+    else showTourStep();
+  });
+  $("#stq-tour-skip").addEventListener("click", finishTour);
+  $("#stq-tour-start").addEventListener("click", startTour);
+  document.querySelectorAll("[data-movement]").forEach((button) =>
+    button.addEventListener("click", () => {
+      const type = $("#stq-movement-type");
+      type.value = button.dataset.movement;
+      document
+        .querySelector('[data-tour="movement"]')
+        .scrollIntoView({ behavior: "smooth", block: "center" });
+      setTimeout(() => type.focus(), 350);
+    }),
+  );
+  document
+    .querySelectorAll("[data-scroll]")
+    .forEach((button) =>
+      button.addEventListener("click", () =>
+        document
+          .querySelector(`[data-tour="${button.dataset.scroll}"]`)
+          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      ),
+    );
+  $("#stq-enable-notices").addEventListener("click", async () => {
+    if (!("Notification" in window))
+      return message("Desktop notices are not supported on this device.", true);
+    const permission = await Notification.requestPermission();
+    message(
+      permission === "granted"
+        ? "Desktop inventory notices enabled."
+        : "Notification permission was not granted.",
+      permission !== "granted",
+    );
+  });
+  $("#stq-organization").addEventListener("change", loadStores);
+  $("#stq-store").addEventListener("change", refresh);
+  $("#stq-refresh").addEventListener("click", refresh);
+  bootstrap();
+})();
