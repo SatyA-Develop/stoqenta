@@ -10,6 +10,7 @@ final class Admin_App
     {
         add_action('admin_menu', array($this, 'menu'));
         add_action('admin_enqueue_scripts', array($this, 'assets'));
+        add_action('admin_post_stoqenta_save_billing', array($this, 'save_billing'));
     }
 
     public function menu(): void
@@ -18,6 +19,53 @@ final class Admin_App
             __('Stoqenta', 'stoqenta'), __('Stoqenta', 'stoqenta'),
             'read', 'stoqenta-app', array($this, 'render'), 'dashicons-chart-area', 2
         );
+        add_submenu_page('stoqenta-app', __('Payment settings', 'stoqenta'), __('Payment settings', 'stoqenta'), 'manage_options', 'stoqenta-billing-settings', array($this, 'render_billing_settings'));
+    }
+
+    public function save_billing(): void
+    {
+        if (! current_user_can('manage_options')) {
+            wp_die(esc_html__('You do not have permission to change payment settings.', 'stoqenta'));
+        }
+        check_admin_referer('stoqenta_save_billing');
+        $fields = array(
+            'key_id' => 'stoqenta_razorpay_key_id',
+            'key_secret' => 'stoqenta_razorpay_key_secret',
+            'plan_id' => 'stoqenta_razorpay_plan_id',
+            'webhook_secret' => 'stoqenta_razorpay_webhook_secret',
+        );
+        foreach ($fields as $field => $option) {
+            $value = isset($_POST[$field]) ? trim(sanitize_text_field(wp_unslash((string) $_POST[$field]))) : '';
+            if ('' !== $value) {
+                update_option($option, $value, false);
+            }
+        }
+        wp_safe_redirect(add_query_arg(array('page' => 'stoqenta-billing-settings', 'updated' => '1'), admin_url('admin.php')));
+        exit;
+    }
+
+    public function render_billing_settings(): void
+    {
+        if (! current_user_can('manage_options')) return;
+        $configured = (new Billing_Service())->configured();
+        ?>
+        <div class="wrap"><h1>Stoqenta payment settings</h1>
+            <?php if (isset($_GET['updated'])) : ?><div class="notice notice-success is-dismissible"><p>Razorpay Test Mode settings saved.</p></div><?php endif; ?>
+            <p>Secure server-only configuration for the single ₹999 monthly plan. Secret values are never sent to the browser app.</p>
+            <p><strong>Status:</strong> <?php echo $configured ? 'Configured' : 'Configuration required'; ?></p>
+            <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post">
+                <input type="hidden" name="action" value="stoqenta_save_billing">
+                <?php wp_nonce_field('stoqenta_save_billing'); ?>
+                <table class="form-table"><tbody>
+                    <tr><th><label for="stq-rzp-key">Test Key ID</label></th><td><input id="stq-rzp-key" class="regular-text" name="key_id" autocomplete="off" required></td></tr>
+                    <tr><th><label for="stq-rzp-secret">Test Key Secret</label></th><td><input id="stq-rzp-secret" class="regular-text" name="key_secret" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved secret"></td></tr>
+                    <tr><th><label for="stq-rzp-plan">Monthly Plan ID</label></th><td><input id="stq-rzp-plan" class="regular-text" name="plan_id" autocomplete="off" required></td></tr>
+                    <tr><th><label for="stq-rzp-webhook">Webhook Secret</label></th><td><input id="stq-rzp-webhook" class="regular-text" name="webhook_secret" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved secret"></td></tr>
+                </tbody></table>
+                <?php submit_button('Save Razorpay Test settings'); ?>
+            </form>
+        </div>
+        <?php
     }
 
     public function assets(string $hook): void

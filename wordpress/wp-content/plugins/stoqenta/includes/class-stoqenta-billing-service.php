@@ -111,7 +111,7 @@ final class Billing_Service
 
     public function handle_webhook(string $body, string $signature, string $event_id): bool|WP_Error
     {
-        $secret = (string) getenv('STOQENTA_RAZORPAY_WEBHOOK_SECRET');
+        $secret = $this->credential('STOQENTA_RAZORPAY_WEBHOOK_SECRET', 'stoqenta_razorpay_webhook_secret');
         if ('' === $secret || '' === $signature || ! hash_equals(hash_hmac('sha256', $body, $secret), $signature)) {
             return new WP_Error('stoqenta_invalid_webhook_signature', 'Invalid webhook signature.', array('status' => 401));
         }
@@ -140,9 +140,15 @@ final class Billing_Service
         return '' !== $this->key_id() && '' !== $this->key_secret() && '' !== $this->plan_id();
     }
 
-    private function key_id(): string { return trim((string) getenv('STOQENTA_RAZORPAY_KEY_ID')); }
-    private function key_secret(): string { return trim((string) getenv('STOQENTA_RAZORPAY_KEY_SECRET')); }
-    private function plan_id(): string { return trim((string) getenv('STOQENTA_RAZORPAY_PLAN_ID')); }
+    private function key_id(): string { return $this->credential('STOQENTA_RAZORPAY_KEY_ID', 'stoqenta_razorpay_key_id'); }
+    private function key_secret(): string { return $this->credential('STOQENTA_RAZORPAY_KEY_SECRET', 'stoqenta_razorpay_key_secret'); }
+    private function plan_id(): string { return $this->credential('STOQENTA_RAZORPAY_PLAN_ID', 'stoqenta_razorpay_plan_id'); }
+
+    private function credential(string $environment_key, string $option_key): string
+    {
+        $environment_value = trim((string) getenv($environment_key));
+        return '' !== $environment_value ? $environment_value : trim((string) get_option($option_key, ''));
+    }
 
     /** @return array<string,mixed> */
     private function organization(int $organization_id): array
