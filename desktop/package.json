@@ -1,6 +1,6 @@
 {
   "name": "stoqenta-desktop",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Stoqenta desktop application",
   "main": "main.js",
   "author": "Stoqenta",
@@ -8,7 +8,8 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist:windows": "electron-builder --win nsis"
+    "dist:windows": "electron-builder --win nsis",
+    "dist:mac": "electron-builder --mac dmg zip"
   },
   "devDependencies": {
     "electron": "^37.3.1",
@@ -30,6 +31,11 @@
     "win": {
       "icon": "assets/stoqenta-icon.png",
       "target": ["nsis"]
+    },
+    "mac": {
+      "icon": "assets/stoqenta-icon.png",
+      "category": "public.app-category.business",
+      "target": ["dmg", "zip"]
     },
     "nsis": {
       "artifactName": "Stoqenta-Setup-${version}.exe",

@@ -25,6 +25,11 @@ final class Rest_Controller
             'callback' => array($this, 'health'),
             'permission_callback' => '__return_true',
         ));
+        register_rest_route(self::NAMESPACE, '/releases', array(
+            'methods' => WP_REST_Server::READABLE,
+            'callback' => array($this, 'releases'),
+            'permission_callback' => '__return_true',
+        ));
         register_rest_route(self::NAMESPACE, '/me', array(
             'methods' => WP_REST_Server::READABLE,
             'callback' => array($this, 'me'),
@@ -96,6 +101,32 @@ final class Rest_Controller
             'version' => STOQENTA_VERSION,
             'schema_current' => $current,
         ), $current ? 200 : 503);
+    }
+
+    public function releases(): WP_REST_Response
+    {
+        return new WP_REST_Response(array(
+            'checked_at' => gmdate('c'),
+            'android' => array(
+                'version' => '0.4.3',
+                'build' => 7,
+                'available' => true,
+                'required' => false,
+                'url' => plugins_url('downloads/Stoqenta-Android-0.4.3-global-arm64.apk', STOQENTA_PLUGIN_FILE),
+                'notes' => 'Update alerts and the latest inventory workflow improvements.',
+            ),
+            'ios' => array('version' => '0.4.3', 'build' => 7, 'available' => false, 'required' => false, 'url' => '', 'notes' => 'App Store/TestFlight release pending Apple signing.'),
+            'windows' => array(
+                'version' => '0.4.0',
+                'build' => 4,
+                'available' => true,
+                'required' => false,
+                'url' => plugins_url('downloads/Stoqenta-Setup-0.4.0.exe', STOQENTA_PLUGIN_FILE),
+                'notes' => 'Hosted Stoqenta workspace with automatic update checks.',
+            ),
+            'macos' => array('version' => '0.4.0', 'build' => 4, 'available' => false, 'required' => false, 'url' => '', 'notes' => 'macOS release pending Apple signing and notarization.'),
+            'web' => array('version' => STOQENTA_VERSION, 'available' => true, 'url' => home_url('/app/'), 'notes' => 'The web application always opens the latest deployed version.'),
+        ));
     }
 
     public function me(): WP_REST_Response

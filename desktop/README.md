@@ -25,4 +25,6 @@ For temporary testing, set `STOQENTA_APP_URL` before launching the application.
 
 Run `npm run dist:windows`. The Windows installer is created in `desktop/dist/` as `Stoqenta-Setup-<version>.exe`.
 
+Run `npm run dist:mac` on macOS to create DMG and ZIP packages. Public macOS distribution requires an Apple Developer certificate and notarization; public Windows distribution should use a trusted code-signing certificate. Both desktop clients check the hosted Stoqenta release manifest at startup and offer a download when a newer signed release is available.
+
 The first unsigned development build may trigger a Windows SmartScreen warning. A production release should be code-signed before it is distributed to business owners.

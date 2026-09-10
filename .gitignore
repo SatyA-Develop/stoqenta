@@ -11,3 +11,6 @@ build/
 Thumbs.db
 wordpress/wp-config.php
 wordpress/wp-content/uploads/
+wordpress/wp-content/plugins/stoqenta/downloads/
+desktop/release-*/
+mobile/build-hold/
