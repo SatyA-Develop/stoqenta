@@ -74,7 +74,7 @@ final class Rest_Controller
         register_rest_route(self::NAMESPACE, '/organizations/(?P<organization_id>\d+)/subscription/checkout', array(
             'methods' => WP_REST_Server::CREATABLE,
             'callback' => array($this, 'subscription_checkout'),
-            'permission_callback' => fn (WP_REST_Request $request): bool => $this->can_for_organization($request, 'stores.manage'),
+            'permission_callback' => fn (WP_REST_Request $request): bool => $this->can_for_organization($request, 'stores.read'),
         ));
         register_rest_route(self::NAMESPACE, '/billing/razorpay/webhook', array(
             'methods' => WP_REST_Server::CREATABLE,

@@ -11,6 +11,7 @@ final class Billing_Service
 {
     public const PRICE_PAISE = 999;
     public const TRIAL_DAYS = 30;
+    public const GRACE_DAYS = 7;
 
     /** @return array<string,mixed> */
     public function summary(int $organization_id): array
@@ -20,7 +21,24 @@ final class Billing_Service
         $created = strtotime((string) $organization['created_at']) ?: time();
         $trial_start = strtotime((string) ($settings['trial_started_at'] ?? '')) ?: $created;
         $trial_end = strtotime((string) ($settings['trial_ends_at'] ?? '')) ?: ($trial_start + self::TRIAL_DAYS * DAY_IN_SECONDS);
-        $status = sanitize_key((string) ($settings['subscription_status'] ?? ($trial_end > time() ? 'trialing' : 'trial_ended')));
+        $now = time();
+        $gateway_status = sanitize_key((string) ($settings['subscription_status'] ?? ''));
+        $period_end = strtotime((string) ($settings['subscription_current_period_end'] ?? '')) ?: 0;
+        $paid_status = in_array($gateway_status, array('authenticated', 'active'), true);
+        $entitlement_end = max($trial_end, $period_end);
+        $grace_end = $entitlement_end + self::GRACE_DAYS * DAY_IN_SECONDS;
+
+        if ($paid_status && (0 === $period_end || $period_end > $now)) {
+            $status = 'active';
+        } elseif ($trial_end > $now) {
+            $status = 'trialing';
+        } elseif ($grace_end > $now) {
+            $status = 'grace_period';
+        } else {
+            $status = 'payment_required';
+        }
+
+        $access_allowed = 'payment_required' !== $status;
 
         return array(
             'plan_name' => 'Stoqenta Monthly',
@@ -28,12 +46,24 @@ final class Billing_Service
             'trial_started_at' => gmdate('c', $trial_start),
             'trial_ends_at' => gmdate('c', $trial_end),
             'trial_days_remaining' => max(0, (int) ceil(($trial_end - time()) / DAY_IN_SECONDS)),
+            'grace_days' => self::GRACE_DAYS,
+            'grace_ends_at' => gmdate('c', $grace_end),
+            'grace_days_remaining' => 'grace_period' === $status ? max(0, (int) ceil(($grace_end - $now) / DAY_IN_SECONDS)) : 0,
+            'access_allowed' => $access_allowed,
+            'notice' => 'grace_period' === $status
+                ? sprintf('Payment is due. Inventory updates remain available for %d more day(s).', max(0, (int) ceil(($grace_end - $now) / DAY_IN_SECONDS)))
+                : ('payment_required' === $status ? 'The 7-day payment notice period has ended. Subscribe to resume inventory updates.' : ''),
             'price' => array('amount' => self::PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹9.99', 'interval' => 'month'),
             'gateway' => 'razorpay',
             'gateway_configured' => $this->configured(),
             'razorpay_subscription_id' => (string) ($settings['razorpay_subscription_id'] ?? ''),
-            'will_auto_renew' => in_array($status, array('authenticated', 'active'), true),
+            'will_auto_renew' => 'active' === $status,
         );
+    }
+
+    public function can_manage(int $organization_id): bool
+    {
+        return (bool) ($this->summary($organization_id)['access_allowed'] ?? false);
     }
 
     /** @return array<string,mixed> */
@@ -98,7 +128,8 @@ final class Billing_Service
         $settings = $this->settings($organization);
         $settings['razorpay_subscription_id'] = sanitize_text_field((string) ($subscription['id'] ?? ''));
         $settings['subscription_status'] = sanitize_key((string) ($subscription['status'] ?? 'created'));
-        if (! empty($subscription['charge_at'])) $settings['subscription_current_period_end'] = gmdate('c', (int) $subscription['charge_at']);
+        $period_end = (int) ($subscription['current_end'] ?? $subscription['charge_at'] ?? 0);
+        if ($period_end > 0) $settings['subscription_current_period_end'] = gmdate('c', $period_end);
         $this->save_settings($organization_id, $settings);
         if ('' !== $event_id) set_transient('stoqenta_rzp_' . md5($event_id), 1, 7 * DAY_IN_SECONDS);
         return true;

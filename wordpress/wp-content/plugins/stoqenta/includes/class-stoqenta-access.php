@@ -41,7 +41,19 @@ final class Access
             $permission
         ));
 
-        return '1' === (string) $found;
+        if ('1' !== (string) $found) {
+            return false;
+        }
+
+        if (str_ends_with($permission, '.manage')) {
+            try {
+                return (new Billing_Service())->can_manage($organization_id);
+            } catch (\RuntimeException) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public static function store_belongs_to_organization(int $store_id, int $organization_id): bool
