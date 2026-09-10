@@ -19,7 +19,7 @@ final class Frontend_App
     public function protect_app(): void
     {
         if ($this->is_app() && ! is_user_logged_in()) {
-            wp_safe_redirect(wp_login_url(home_url('/app/')));
+            wp_safe_redirect(add_query_arg('redirect_to', home_url('/app/'), home_url('/login/')));
             exit;
         }
     }

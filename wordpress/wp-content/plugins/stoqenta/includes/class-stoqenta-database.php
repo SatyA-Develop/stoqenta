@@ -6,7 +6,7 @@ namespace Stoqenta\Core;
 
 final class Database
 {
-    public const SCHEMA_VERSION = '2026091001';
+    public const SCHEMA_VERSION = '2026091002';
 
     /** @return array<string,string> */
     public static function tables(): array

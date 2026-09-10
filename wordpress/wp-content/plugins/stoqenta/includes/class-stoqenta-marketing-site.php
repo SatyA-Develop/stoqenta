@@ -14,6 +14,23 @@ final class Marketing_Site
         add_shortcode('stoqenta_content_page', array($this, 'content_page'));
         add_action('wp_enqueue_scripts', array($this, 'assets'));
         add_filter('show_admin_bar', array($this, 'hide_admin_bar_on_site'));
+        add_filter('template_include', array($this, 'marketing_template'), 99);
+        add_filter('pre_get_document_title', array($this, 'document_title'), 99);
+    }
+
+    public function marketing_template(string $template): string
+    {
+        if (! is_front_page()) {
+            return $template;
+        }
+
+        $plugin_template = STOQENTA_PLUGIN_DIR . 'templates/marketing.php';
+        return is_readable($plugin_template) ? $plugin_template : $template;
+    }
+
+    public function document_title(string $title): string
+    {
+        return is_front_page() ? 'Stoqenta — Know what your store needs next.' : $title;
     }
 
     public function assets(): void
