@@ -58,12 +58,13 @@ final class Marketing_Site
         $icon = esc_url(plugins_url('assets/stoqenta-icon.png', STOQENTA_PLUGIN_FILE));
         $app = esc_url(home_url('/register/'));
         $login = esc_url(home_url('/login/'));
+        $android = esc_url(home_url('/downloads/Stoqenta-Android-0.4.0-global-arm64.apk'));
         ob_start(); ?>
         <div class="stq-site">
             <nav class="stq-site-nav">
                 <a class="stq-site-brand" href="<?php echo esc_url(home_url('/')); ?>"><img src="<?php echo $logo; ?>" alt="Stoqenta"></a>
                 <div class="stq-site-links"><a href="<?php echo esc_url(home_url('/features/')); ?>">Features</a><a href="<?php echo esc_url(home_url('/industries/')); ?>">Industries</a><a href="<?php echo esc_url(home_url('/pricing/')); ?>">Pricing</a><a href="<?php echo esc_url(home_url('/about/')); ?>">About</a></div>
-                <div class="stq-site-actions"><a class="stq-link-button" href="<?php echo $login; ?>">Log in</a><a class="stq-site-button" href="<?php echo $app; ?>">Start 30 days free</a></div>
+                <div class="stq-site-actions"><a class="stq-link-button" href="<?php echo $android; ?>">Download Android</a><a class="stq-link-button" href="<?php echo $login; ?>">Log in</a><a class="stq-site-button" href="<?php echo $app; ?>">Start 30 days free</a></div>
             </nav>
             <main>
                 <section class="stq-hero">
@@ -71,7 +72,7 @@ final class Marketing_Site
                         <span class="stq-eyebrow"><i></i> Inventory intelligence for modern retail</span>
                         <h1>Smart inventory.<br><em>Smarter decisions.</em></h1>
                         <p>Track every stock movement, spot shortages early, and know what your store needs next—all from one beautifully simple workspace.</p>
-                        <div class="stq-hero-actions"><a class="stq-site-button stq-large" href="<?php echo $app; ?>">Start 30 days free <span>→</span></a><a class="stq-text-link" href="#how-it-works">See how it works <span>↘</span></a></div>
+                        <div class="stq-hero-actions"><a class="stq-site-button stq-large" href="<?php echo $app; ?>">Start 30 days free <span>→</span></a><a class="stq-text-link" href="<?php echo $android; ?>">Download Android <span>↓</span></a><a class="stq-text-link" href="#how-it-works">See how it works <span>↘</span></a></div>
                         <div class="stq-trust-row"><span>✓ No credit card required</span><span>✓ Set up in minutes</span><span>✓ Built for every store</span></div>
                     </div>
                     <div class="stq-hero-visual">
@@ -135,7 +136,7 @@ final class Marketing_Site
 
     private function footer(string $logo): string
     {
-        return '<footer class="stq-site-footer stq-full-footer"><div class="stq-footer-brand"><img src="'.$logo.'" alt="Stoqenta"><p>Smart inventory and stock intelligence for physical retail.</p></div><div><strong>Product</strong><a href="'.esc_url(home_url('/features/')).'">Features</a><a href="'.esc_url(home_url('/industries/')).'">Industries</a><a href="'.esc_url(home_url('/pricing/')).'">Pricing</a><a href="'.esc_url(home_url('/faq/')).'">FAQ</a></div><div><strong>Company</strong><a href="'.esc_url(home_url('/about/')).'">Vision & mission</a><a href="'.esc_url(home_url('/contact/')).'">Contact</a><a href="'.esc_url(home_url('/register/')).'">Start free</a></div><div><strong>Legal</strong><a href="'.esc_url(home_url('/privacy-policy/')).'">Privacy</a><a href="'.esc_url(home_url('/terms/')).'">Terms</a><a href="'.esc_url(home_url('/refund-cancellation/')).'">Cancellation</a><a href="'.esc_url(home_url('/account-data/')).'">Account & data</a></div><span>© '.esc_html(gmdate('Y')).' Stoqenta</span></footer>';
+        return '<footer class="stq-site-footer stq-full-footer"><div class="stq-footer-brand"><img src="'.$logo.'" alt="Stoqenta"><p>Smart inventory and stock intelligence for physical retail.</p></div><div><strong>Product</strong><a href="'.esc_url(home_url('/features/')).'">Features</a><a href="'.esc_url(home_url('/industries/')).'">Industries</a><a href="'.esc_url(home_url('/pricing/')).'">Pricing</a><a href="'.esc_url(home_url('/downloads/Stoqenta-Android-0.4.0-global-arm64.apk')).'">Download Android</a><a href="'.esc_url(home_url('/faq/')).'">FAQ</a></div><div><strong>Company</strong><a href="'.esc_url(home_url('/about/')).'">Vision & mission</a><a href="'.esc_url(home_url('/contact/')).'">Contact</a><a href="'.esc_url(home_url('/register/')).'">Start free</a></div><div><strong>Legal</strong><a href="'.esc_url(home_url('/privacy-policy/')).'">Privacy</a><a href="'.esc_url(home_url('/terms/')).'">Terms</a><a href="'.esc_url(home_url('/refund-cancellation/')).'">Cancellation</a><a href="'.esc_url(home_url('/account-data/')).'">Account & data</a></div><span>© '.esc_html(gmdate('Y')).' Stoqenta</span></footer>';
     }
 
     /** @return array<string,array{eyebrow:string,title:string,intro:string,body:string}> */

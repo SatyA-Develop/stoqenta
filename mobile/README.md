@@ -31,13 +31,19 @@ npm test
 npm run typecheck
 ```
 
-## Local Android APK
+## Production-connected Android APK
 
-`release/Stoqenta-Android-0.4.0-local.apk` is the locally built Android test app. This build connects to `http://192.168.29.212:8090`, so the phone must be on the same Wi-Fi network as the development computer and the local Stoqenta server must remain running.
+Production builds connect to `https://stoqenta.oberoilvinginteriors.in/wp-json/stoqenta/v1/`. Accounts, organizations, products, and confirmed stock movements are stored in the hosted WordPress database and are available across authenticated devices.
 
-Android may ask for permission to install an app from an unknown source. This APK is for local device testing; create a separately signed production build before store distribution.
+Android may ask for permission to install an app from an unknown source when the APK is downloaded directly from the Stoqenta website. Google Play distribution still requires a Play Console account, a signed `.aab`, store metadata, declarations, and review.
 
-Authentication secrets must use platform secure storage in the later authentication stage; they must not be stored in this SQLite database.
+For local development, override the hosted API without changing source:
+
+```powershell
+$env:EXPO_PUBLIC_STOQENTA_API_URL='http://10.0.2.2:8090/wp-json/stoqenta/v1/'
+```
+
+Authentication tokens use platform secure storage and are not stored in the local SQLite movement database.
 
 ## Dependency audit note
 

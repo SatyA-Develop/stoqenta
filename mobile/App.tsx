@@ -10,7 +10,7 @@ import {AuthClient} from './src/auth/authClient';
 
 Notifications.setNotificationHandler({handleNotification:async()=>({shouldShowBanner:true,shouldShowList:true,shouldPlaySound:true,shouldSetBadge:false})});
 
-const API=(process.env.EXPO_PUBLIC_STOQENTA_API_URL??'http://10.0.2.2:8090/wp-json/stoqenta/v1/').replace(/\/?$/,'/');
+const API=(process.env.EXPO_PUBLIC_STOQENTA_API_URL??'https://stoqenta.oberoilvinginteriors.in/wp-json/stoqenta/v1/').replace(/\/?$/,'/');
 type Screen='loading'|'welcome'|'register'|'login'|'ready'; type Category={id:number;name:string};
 type Organization={id:number;name:string;default_store_id:number}; type Store={id:number;name:string};
 type Product={id:number;name:string;sku?:string;barcode?:string;minimum_stock:number}; type Balance={product_id:number;quantity:number};
