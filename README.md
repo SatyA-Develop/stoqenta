@@ -53,9 +53,9 @@ Copy `.env.example` to `.env` and change the local credentials/port if needed. D
 
 ## Razorpay subscription setup
 
-Every new business receives a 30-day free trial. The paid plan is ₹9.99 per month (999 paise). Payment collection stays disabled until Razorpay is configured, so the local test build cannot accidentally charge anyone.
+Every new business receives a 30-day free trial. The single paid plan is ₹999 per month (99,900 paise), followed by a 7-day payment notice period if payment is missed. Payment collection stays disabled until Razorpay is configured.
 
-1. Create a ₹9.99 monthly Plan in Razorpay Test Mode.
+1. Create a ₹999 monthly Plan in Razorpay Test Mode.
 2. Put the Test Mode Key ID, Key Secret, Plan ID, and a new webhook secret in `.env` using the names in `.env.example`.
 3. Run `docker compose up -d wordpress` so the server receives the environment settings.
 4. Configure the Razorpay webhook URL as `/wp-json/stoqenta/v1/billing/razorpay/webhook` and subscribe to subscription events.

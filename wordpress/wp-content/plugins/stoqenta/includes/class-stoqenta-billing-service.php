@@ -9,7 +9,7 @@ use WP_Error;
 
 final class Billing_Service
 {
-    public const PRICE_PAISE = 999;
+    public const PRICE_PAISE = 99900;
     public const TRIAL_DAYS = 30;
     public const GRACE_DAYS = 7;
 
@@ -53,7 +53,7 @@ final class Billing_Service
             'notice' => 'grace_period' === $status
                 ? sprintf('Payment is due. Inventory updates remain available for %d more day(s).', max(0, (int) ceil(($grace_end - $now) / DAY_IN_SECONDS)))
                 : ('payment_required' === $status ? 'The 7-day payment notice period has ended. Subscribe to resume inventory updates.' : ''),
-            'price' => array('amount' => self::PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹9.99', 'interval' => 'month'),
+            'price' => array('amount' => self::PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹999', 'interval' => 'month'),
             'gateway' => 'razorpay',
             'gateway_configured' => $this->configured(),
             'razorpay_subscription_id' => (string) ($settings['razorpay_subscription_id'] ?? ''),
