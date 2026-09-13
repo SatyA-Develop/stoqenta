@@ -62,7 +62,7 @@ const noticeUi = StyleSheet.create({
 
 const API = (
   process.env.EXPO_PUBLIC_STOQENTA_API_URL ??
-  "https://stoqenta.oberoilvinginteriors.in/wp-json/stoqenta/v1/"
+  "https://stoqenta.meetimport.com/wp-json/stoqenta/v1/"
 ).replace(/\/?$/, "/");
 type Screen = "loading" | "welcome" | "register" | "login" | "ready";
 type Category = { id: number; name: string };

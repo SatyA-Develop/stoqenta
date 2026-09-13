@@ -2,13 +2,13 @@
   "expo": {
     "name": "Stoqenta",
     "slug": "stoqenta",
-    "version": "0.4.7",
+    "version": "0.4.8",
     "orientation": "portrait",
     "icon": "./assets/stoqenta-icon.png",
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.stoqenta.app",
-      "versionCode": 11,
+      "versionCode": 12,
       "adaptiveIcon": {
         "foregroundImage": "./assets/stoqenta-icon.png",
         "backgroundColor": "#FFFFFF"
@@ -16,7 +16,7 @@
     },
     "ios": {
       "bundleIdentifier": "com.stoqenta.app",
-      "buildNumber": "11",
+      "buildNumber": "12",
       "supportsTablet": true
     },
     "plugins": [

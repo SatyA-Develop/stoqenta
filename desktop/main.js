@@ -2,8 +2,8 @@ const { app, BrowserWindow, shell, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
-const DEFAULT_APP_URL = 'https://stoqenta.oberoilvinginteriors.in/app/';
-const RELEASES_URL = 'https://stoqenta.oberoilvinginteriors.in/wp-json/stoqenta/v1/releases';
+const DEFAULT_APP_URL = 'https://stoqenta.meetimport.com/app/';
+const RELEASES_URL = 'https://stoqenta.meetimport.com/wp-json/stoqenta/v1/releases';
 
 async function checkForUpdates(window) {
   try {
