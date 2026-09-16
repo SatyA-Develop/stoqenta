@@ -175,7 +175,7 @@ final class Activator
         $pages=array(
             'about'=>'About Stoqenta','features'=>'Features','industries'=>'Industries','pricing'=>'Pricing',
             'faq'=>'Frequently Asked Questions','contact'=>'Contact','privacy-policy'=>'Privacy Policy',
-            'terms'=>'Terms and Conditions','refund-cancellation'=>'Refund and Cancellation Policy','account-data'=>'Account and Data Information',
+            'terms'=>'Terms and Conditions','refund-cancellation'=>'Refund and Cancellation Policy','shipping-delivery'=>'Shipping and Delivery Policy','account-data'=>'Account and Data Information',
         );
         foreach($pages as $slug=>$title){
             $existing=get_page_by_path($slug,OBJECT,'page');
