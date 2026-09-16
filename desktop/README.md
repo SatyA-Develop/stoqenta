@@ -2,6 +2,8 @@
 
 The Windows desktop application is a secure Electron shell for the responsive Stoqenta web application. Its assisted Windows installer creates desktop and Start Menu shortcuts. On launch, owners choose **Register my business** or **Log in**; successful login opens the inventory workspace with Stock In and Stock Out movements.
 
+USB and Bluetooth barcode scanners work in keyboard/HID mode with an Enter or Tab suffix. Use the scanner field in Stock In or Sell; repeated scans of the same barcode increase the pending quantity.
+
 ## Local testing
 
 1. Start the WordPress stack from the repository root with `./scripts/start-local.ps1`.

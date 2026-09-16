@@ -31,6 +31,10 @@ import { AuthClient } from "./src/auth/authClient";
 import { openLocalDatabase } from "./src/storage/database";
 import { MovementRepository } from "./src/storage/movementRepository";
 import type { LocalMovement, MovementType } from "./src/domain/movement";
+import {
+  isUsableHardwareBarcode,
+  normalizeHardwareBarcode,
+} from "./src/scanner/hardwareScanner";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -2186,7 +2190,9 @@ function BarcodeScanner({
     [lastProduct, setLastProduct] = useState<ScannedProduct | null>(null),
     [sessionUnits, setSessionUnits] = useState(0),
     [sessionItems, setSessionItems] = useState(0),
-    [scanStatus, setScanStatus] = useState("Ready for the first barcode");
+    [scanStatus, setScanStatus] = useState("Ready for the first barcode"),
+    [hardwareBarcode, setHardwareBarcode] = useState("");
+  const hardwareInput = useRef<TextInput>(null);
   useEffect(() => {
     if (visible) {
       setQuantity("1");
@@ -2196,6 +2202,8 @@ function BarcodeScanner({
       setLocked(false);
       setUpdating(false);
       setScanStatus("Ready for the first barcode");
+      setHardwareBarcode("");
+      setTimeout(() => hardwareInput.current?.focus(), 250);
     }
   }, [visible]);
   const scan = async (result: BarcodeScanningResult) => {
@@ -2236,6 +2244,18 @@ function BarcodeScanner({
     }
     setTimeout(() => setLocked(false), 750);
   };
+  const scanHardwareBarcode = async (rawValue = hardwareBarcode) => {
+    const barcode = normalizeHardwareBarcode(rawValue);
+    setHardwareBarcode("");
+    if (!isUsableHardwareBarcode(barcode)) {
+      setScanStatus("Scanner input was too short. Please scan again.");
+      setTimeout(() => hardwareInput.current?.focus(), 100);
+      return;
+    }
+    setScanStatus(`Hardware scanner detected ${barcode}`);
+    await scan({ data: barcode, type: "code128" } as BarcodeScanningResult);
+    setTimeout(() => hardwareInput.current?.focus(), 850);
+  };
   const update = async () => {
     if (!lastProduct || updating) return;
     const units = Math.max(1, Number(quantity) || 1);
@@ -2266,6 +2286,29 @@ function BarcodeScanner({
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={close}>
       <SafeAreaView style={s.scannerPage}>
+        <View style={scanUi.hardwareCard}>
+          <View style={{ flex: 1 }}>
+            <Text style={scanUi.hardwareTitle}>USB / Bluetooth scanner ready</Text>
+            <Text style={scanUi.hardwareHint}>Keyboard-mode scanners work automatically. Configure the scanner to send Enter after every barcode.</Text>
+          </View>
+          <TextInput
+            ref={hardwareInput}
+            value={hardwareBarcode}
+            onChangeText={(value) => {
+              setHardwareBarcode(value);
+              if (/[\r\n\t]/.test(value)) void scanHardwareBarcode(value);
+            }}
+            onSubmitEditing={() => void scanHardwareBarcode()}
+            autoFocus
+            autoCapitalize="none"
+            autoCorrect={false}
+            blurOnSubmit={false}
+            showSoftInputOnFocus={false}
+            placeholder="Scan now"
+            placeholderTextColor="#8EA2C5"
+            style={scanUi.hardwareInput}
+          />
+        </View>
         {!permission ? (
           <ActivityIndicator color="#fff" />
         ) : !permission.granted ? (
@@ -2817,6 +2860,10 @@ const historyUi = StyleSheet.create({
 });
 
 const scanUi = StyleSheet.create({
+  hardwareCard: { backgroundColor: "#102A56", borderBottomColor: "#31558E", borderBottomWidth: 1, paddingHorizontal: 16, paddingVertical: 12, flexDirection: "row", alignItems: "center", gap: 12 },
+  hardwareTitle: { color: "#FFFFFF", fontSize: 13, fontWeight: "900" },
+  hardwareHint: { color: "#BFD0EA", fontSize: 10, lineHeight: 14, marginTop: 3 },
+  hardwareInput: { width: 92, minHeight: 42, borderRadius: 12, borderWidth: 1, borderColor: "#61E6C3", backgroundColor: "#07162F", color: "#FFFFFF", textAlign: "center", paddingHorizontal: 8, fontSize: 12, fontWeight: "800" },
   quantityCard: {
     marginTop: 18,
     backgroundColor: "rgba(2,12,31,.82)",

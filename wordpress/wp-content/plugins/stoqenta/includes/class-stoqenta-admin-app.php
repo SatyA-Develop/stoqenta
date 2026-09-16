@@ -144,6 +144,11 @@ final class Admin_App
                     </article>
                     <article class="stq-card stq-action-card" data-tour="movement">
                         <span class="stq-card-kicker">INVENTORY</span><h2>Record stock movement</h2><p>Stock changes only after you confirm this form.</p>
+                        <div class="stq-hardware-scanner">
+                            <strong>USB / Bluetooth scanner ready</strong>
+                            <input id="stq-hardware-scan" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Click here, then scan" aria-describedby="stq-hardware-status">
+                            <small id="stq-hardware-status">Works with keyboard-mode scanners that send Enter after each barcode.</small>
+                        </div>
                         <form id="stq-movement-form" class="stq-stack">
                             <label>Product<select name="product_id" id="stq-movement-product" required></select></label>
                             <label>Movement<select name="movement_type" id="stq-movement-type"><option value="stock_in">Stock in</option><option value="stock_out">Stock out</option><option value="sale">Sale / stock out</option><option value="damaged">Damaged</option><option value="return">Return</option><option value="adjustment">Adjustment</option></select></label>

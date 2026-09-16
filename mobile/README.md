@@ -19,6 +19,7 @@ Implemented:
 - Native camera barcode scanning for EAN, UPC, Code 39/93/128, ITF-14, Codabar, and QR codes.
 - Existing-product barcode lookup and quick creation when a scanned barcode is new.
 - Continuous scan sessions with immediate product lookup, confirmation sound/haptics, units-per-scan carton handling, and rapid single-unit Stock Out.
+- USB-OTG and Bluetooth HID barcode readers in keyboard mode, including Enter-suffix detection and the same repeat-scan quantity workflow used by the camera.
 
 The same source targets Android and iOS. Store-ready `.aab`/`.ipa` production artifacts still require Expo Application Services credentials, signing identities, store metadata, privacy declarations, and final device testing.
 

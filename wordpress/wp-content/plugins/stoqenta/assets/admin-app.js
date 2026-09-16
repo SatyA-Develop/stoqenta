@@ -286,6 +286,64 @@
           '"': "&quot;",
         })[c],
     );
+  let lastHardwareBarcode = "";
+  const hardwareInput = $("#stq-hardware-scan"),
+    hardwareStatus = $("#stq-hardware-status");
+  function scannerBeep() {
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext,
+        context = new AudioContext(),
+        oscillator = context.createOscillator(),
+        gain = context.createGain();
+      oscillator.frequency.value = 1180;
+      gain.gain.setValueAtTime(0.12, context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.09);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start();
+      oscillator.stop(context.currentTime + 0.09);
+      oscillator.onended = () => context.close();
+    } catch (_) {}
+  }
+  function acceptHardwareBarcode(rawBarcode) {
+    const barcode = String(rawBarcode || "").replace(/[\r\n\t]/g, "").trim().slice(0, 190);
+    hardwareInput.value = "";
+    if (barcode.length < 3) {
+      hardwareStatus.textContent = "Scan was too short. Please try again.";
+      hardwareStatus.classList.add("error");
+      return;
+    }
+    const product = products.find((item) => String(item.barcode || "") === barcode);
+    if (!product) {
+      const barcodeField = document.querySelector('#stq-product-form [name="barcode"]'),
+        nameField = document.querySelector('#stq-product-form [name="name"]');
+      barcodeField.value = barcode;
+      hardwareStatus.textContent = `New barcode ${barcode}. Add the product name once.`;
+      hardwareStatus.classList.add("error");
+      message(`New barcode ${barcode}. Enter the product name and save it once.`);
+      nameField.focus();
+      return;
+    }
+    const productSelect = $("#stq-movement-product"),
+      quantity = document.querySelector('#stq-movement-form [name="quantity"]'),
+      repeated = lastHardwareBarcode === barcode;
+    productSelect.value = String(product.id);
+    quantity.value = String(repeated ? Math.max(1, Number(quantity.value) || 1) + 1 : 1);
+    lastHardwareBarcode = barcode;
+    hardwareStatus.classList.remove("error");
+    hardwareStatus.textContent = `${product.name} detected${repeated ? ` again · quantity ${quantity.value}` : " · ready to confirm"}.`;
+    scannerBeep();
+    message(`${product.name} scanned successfully.`);
+    setTimeout(() => hardwareInput.focus(), 80);
+  }
+  hardwareInput.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== "Tab") return;
+    event.preventDefault();
+    acceptHardwareBarcode(hardwareInput.value);
+  });
+  hardwareInput.addEventListener("input", () => {
+    if (/[\r\n\t]/.test(hardwareInput.value)) acceptHardwareBarcode(hardwareInput.value);
+  });
   $("#stq-organization-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const button = e.submitter;
@@ -459,7 +517,7 @@
       document
         .querySelector('[data-tour="movement"]')
         .scrollIntoView({ behavior: "smooth", block: "center" });
-      setTimeout(() => type.focus(), 350);
+      setTimeout(() => hardwareInput.focus(), 350);
     }),
   );
   document
