@@ -58,8 +58,8 @@ final class Marketing_Site
         $icon = esc_url(plugins_url('assets/stoqenta-icon.png', STOQENTA_PLUGIN_FILE));
         $app = esc_url(home_url('/register/'));
         $login = esc_url(home_url('/login/'));
-        $android = esc_url(plugins_url('downloads/Stoqenta-Android-0.4.8-global-arm64.apk', STOQENTA_PLUGIN_FILE));
-        $windows = esc_url(plugins_url('downloads/Stoqenta-Setup-0.4.1.exe', STOQENTA_PLUGIN_FILE));
+        $android = esc_url(plugins_url('downloads/Stoqenta-Android-0.4.9-global-arm64.apk', STOQENTA_PLUGIN_FILE));
+        $windows = esc_url(plugins_url('downloads/Stoqenta-Setup-0.4.2.exe', STOQENTA_PLUGIN_FILE));
         ob_start(); ?>
         <div class="stq-site">
             <nav class="stq-site-nav">
@@ -68,7 +68,7 @@ final class Marketing_Site
                 <div class="stq-site-actions"><a class="stq-link-button" href="<?php echo $android; ?>">Download Android</a><a class="stq-link-button" href="<?php echo $login; ?>">Log in</a><a class="stq-site-button" href="<?php echo $app; ?>">Start 30 days free</a></div>
             </nav>
             <main>
-                <aside class="stq-release-notice"><strong>New releases</strong><span>Update alerts are now built in. Android 0.4.8 and Windows 0.4.1 are available for testing; iOS and macOS follow after Apple signing.</span><a href="<?php echo $android; ?>">Android ↓</a><a href="<?php echo $windows; ?>">Windows ↓</a></aside>
+                <aside class="stq-release-notice"><strong>New releases</strong><span>Update alerts are now built in. Android 0.4.9 and Windows 0.4.2 are available for testing; iOS and macOS follow after Apple signing.</span><a href="<?php echo $android; ?>">Android ↓</a><a href="<?php echo $windows; ?>">Windows ↓</a></aside>
                 <section class="stq-hero">
                     <div class="stq-hero-copy">
                         <span class="stq-eyebrow"><i></i> Inventory intelligence for modern retail</span>
@@ -138,7 +138,7 @@ final class Marketing_Site
 
     private function footer(string $logo): string
     {
-        return '<footer class="stq-site-footer stq-full-footer"><div class="stq-footer-brand"><img src="'.$logo.'" alt="Stoqenta"><p>Smart inventory and stock intelligence for physical retail.</p></div><div><strong>Product</strong><a href="'.esc_url(home_url('/features/')).'">Features</a><a href="'.esc_url(home_url('/industries/')).'">Industries</a><a href="'.esc_url(home_url('/pricing/')).'">Pricing</a><a href="'.esc_url(plugins_url('downloads/Stoqenta-Android-0.4.8-global-arm64.apk', STOQENTA_PLUGIN_FILE)).'">Download Android</a><a href="'.esc_url(home_url('/faq/')).'">FAQ</a></div><div><strong>Company</strong><a href="'.esc_url(home_url('/about/')).'">Vision & mission</a><a href="'.esc_url(home_url('/contact/')).'">Contact</a><a href="'.esc_url(home_url('/register/')).'">Start free</a></div><div><strong>Legal</strong><a href="'.esc_url(home_url('/privacy-policy/')).'">Privacy</a><a href="'.esc_url(home_url('/terms/')).'">Terms</a><a href="'.esc_url(home_url('/refund-cancellation/')).'">Cancellation</a><a href="'.esc_url(home_url('/account-data/')).'">Account & data</a></div><span>© '.esc_html(gmdate('Y')).' Stoqenta</span></footer>';
+        return '<footer class="stq-site-footer stq-full-footer"><div class="stq-footer-brand"><img src="'.$logo.'" alt="Stoqenta"><p>Smart inventory and stock intelligence for physical retail.</p></div><div><strong>Product</strong><a href="'.esc_url(home_url('/features/')).'">Features</a><a href="'.esc_url(home_url('/industries/')).'">Industries</a><a href="'.esc_url(home_url('/pricing/')).'">Pricing</a><a href="'.esc_url(plugins_url('downloads/Stoqenta-Android-0.4.9-global-arm64.apk', STOQENTA_PLUGIN_FILE)).'">Download Android</a><a href="'.esc_url(home_url('/faq/')).'">FAQ</a></div><div><strong>Company</strong><a href="'.esc_url(home_url('/about/')).'">Vision & mission</a><a href="'.esc_url(home_url('/contact/')).'">Contact</a><a href="'.esc_url(home_url('/register/')).'">Start free</a></div><div><strong>Legal</strong><a href="'.esc_url(home_url('/privacy-policy/')).'">Privacy</a><a href="'.esc_url(home_url('/terms/')).'">Terms</a><a href="'.esc_url(home_url('/refund-cancellation/')).'">Cancellation</a><a href="'.esc_url(home_url('/account-data/')).'">Account & data</a></div><span>© '.esc_html(gmdate('Y')).' Stoqenta</span></footer>';
     }
 
     /** @return array<string,array{eyebrow:string,title:string,intro:string,body:string}> */

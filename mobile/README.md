@@ -33,7 +33,7 @@ npm run typecheck
 
 ## Production-connected Android APK
 
-Production builds connect to `https://stoqenta.meetimport.com/wp-json/stoqenta/v1/`. Accounts, organizations, products, and confirmed stock movements are stored in the hosted WordPress database and are available across authenticated devices.
+Production builds connect to `https://stoqenta.com/wp-json/stoqenta/v1/`. Accounts, organizations, products, and confirmed stock movements are stored in the hosted WordPress database and are available across authenticated devices.
 
 Android may ask for permission to install an app from an unknown source when the APK is downloaded directly from the Stoqenta website. Google Play distribution still requires a Play Console account, a signed `.aab`, store metadata, declarations, and review.
 
