@@ -45,6 +45,68 @@ Notifications.setNotificationHandler({
   }),
 });
 
+const growthUi = StyleSheet.create({
+  panel: {
+    padding: 22,
+    borderRadius: 22,
+    backgroundColor: "#071B3D",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,.08)",
+  },
+  kicker: {
+    color: "#65E4C2",
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1.4,
+  },
+  title: {
+    color: "#fff",
+    fontSize: 24,
+    fontWeight: "900",
+    letterSpacing: -0.6,
+    marginTop: 8,
+  },
+  copy: { color: "#B8C7E4", lineHeight: 22, marginTop: 8 },
+  cardGrid: { gap: 12, marginTop: 18 },
+  featureCard: {
+    padding: 17,
+    borderRadius: 18,
+    backgroundColor: "rgba(255,255,255,.08)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,.1)",
+  },
+  featureIcon: { color: "#65E4C2", fontSize: 24, fontWeight: "900" },
+  featureTitle: { color: "#fff", fontSize: 16, fontWeight: "900", marginTop: 8 },
+  featureText: { color: "#C8D7F0", lineHeight: 20, marginTop: 6 },
+  status: {
+    alignSelf: "flex-start",
+    marginTop: 12,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: "rgba(101,228,194,.12)",
+    color: "#65E4C2",
+    fontSize: 11,
+    fontWeight: "900",
+  },
+  languageBox: {
+    marginTop: 14,
+    padding: 16,
+    borderRadius: 18,
+    backgroundColor: "#fff",
+  },
+  languageTitle: { color: "#07162F", fontWeight: "900", fontSize: 16 },
+  languageText: { color: "#667085", lineHeight: 20, marginTop: 6 },
+  languageRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  languageChip: {
+    paddingVertical: 8,
+    paddingHorizontal: 11,
+    borderRadius: 999,
+    backgroundColor: "#ECF4FF",
+  },
+  languageChipText: { color: "#2563EB", fontWeight: "900", fontSize: 12 },
+});
+
 const noticeUi = StyleSheet.create({
   card: {
     position: "absolute", zIndex: 50, top: Platform.OS === "ios" ? 58 : 18,
@@ -332,7 +394,7 @@ export default function App() {
           <Text style={s.back}>← Back</Text>
         </Pressable>
         <Text style={s.kicker}>
-          {screen === "register" ? "30-DAY FREE TRIAL" : "WELCOME BACK"}
+          {screen === "register" ? "21-day FREE TRIAL" : "WELCOME BACK"}
         </Text>
         <Text style={s.formTitle}>
           {screen === "register"
@@ -604,7 +666,7 @@ function RegistrationSuccess({
           <View style={s.trialBadge}>
             <Text style={s.trialDot}>●</Text>
             <Text style={s.trialText}>
-              30 days free · then ₹299/month · 7-day notice
+              21 days free · then ₹299/month · 7-day notice
             </Text>
           </View>
           <Button text="Continue to login" onPress={onContinue} />
@@ -858,7 +920,7 @@ function WorkspaceSetup({
           }
         />
         <Text style={setupUi.note}>
-          Your 30-day free trial starts when the business is created.
+          Your 21-day free trial starts when the business is created.
         </Text>
         <Pressable onPress={onLogout}>
           <Text style={s.logout}>Use a different login</Text>
@@ -995,7 +1057,7 @@ function Dashboard({
     if (!subscription.gateway_configured) {
       Alert.alert(
         "Razorpay setup pending",
-        "Stoqenta has one plan: 30 days free, then ₹299 per month, with a 7-day payment notice period. Secure checkout will be enabled after Razorpay credentials are configured.",
+        "Stoqenta has one plan: 21 days free, then ₹299 per month, with a 7-day payment notice period. Secure checkout will be enabled after Razorpay credentials are configured.",
       );
       return;
     }
@@ -1522,7 +1584,7 @@ function Dashboard({
                       ? "PAYMENT NOTICE"
                       : subscription.status === "payment_required"
                         ? "PAYMENT REQUIRED"
-                        : "30-DAY FREE TRIAL"}
+                        : "21-day FREE TRIAL"}
                 </Text>
                 <Text style={billingUi.title}>
                   {subscription.status === "active"
@@ -1563,7 +1625,7 @@ function Dashboard({
               </Text>
             </Pressable>
             <Text style={billingUi.note}>
-              One plan · 30 days free · ₹299/month · 7-day payment notice
+              One plan · 21 days free · ₹299/month · 7-day payment notice
             </Text>
           </View>
         )}
@@ -1615,6 +1677,49 @@ function Dashboard({
             hint="out of stock or below minimum"
             attention={risk > 0}
           />
+        </View>
+        <View style={growthUi.panel}>
+          <Text style={growthUi.kicker}>CUSTOMER & LANGUAGE TOOLS</Text>
+          <Text style={growthUi.title}>More than stock management.</Text>
+          <Text style={growthUi.copy}>
+            These modules are designed for shop owners who want simple reminders,
+            udhari tracking, and local-language guidance without learning complex software.
+          </Text>
+          <View style={growthUi.cardGrid}>
+            <View style={growthUi.featureCard}>
+              <Text style={growthUi.featureIcon}>✉</Text>
+              <Text style={growthUi.featureTitle}>WhatsApp & SMS notices</Text>
+              <Text style={growthUi.featureText}>
+                Share low-stock alerts, payment reminders, purchase lists, and daily
+                summaries through WhatsApp/SMS when gateway setup is connected.
+              </Text>
+              <Text style={growthUi.status}>Gateway setup required</Text>
+            </View>
+            <View style={growthUi.featureCard}>
+              <Text style={growthUi.featureIcon}>₹</Text>
+              <Text style={growthUi.featureTitle}>Udhari manager</Text>
+              <Text style={growthUi.featureText}>
+                Track customer credit, partial payments, due dates, and who owes
+                money so small stores can follow up clearly.
+              </Text>
+              <Text style={growthUi.status}>Credit ledger module planned</Text>
+            </View>
+          </View>
+          <View style={growthUi.languageBox}>
+            <Text style={growthUi.languageTitle}>App language</Text>
+            <Text style={growthUi.languageText}>
+              English is active. Hindi, Odia, Telugu, Bengali, Tamil, Kannada,
+              Marathi and Gujarati are prepared as translation options for the
+              next language pack.
+            </Text>
+            <View style={growthUi.languageRow}>
+              {["English", "हिन्दी", "ଓଡ଼ିଆ", "తెలుగు"].map((language) => (
+                <View key={language} style={growthUi.languageChip}>
+                  <Text style={growthUi.languageChipText}>{language}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
         </View>
         {activeOperation ? (
           <View style={s.panel}>

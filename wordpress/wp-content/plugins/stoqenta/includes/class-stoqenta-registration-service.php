@@ -31,7 +31,7 @@ final class Registration_Service
                 'name' => $input['business_name'] ?? '', 'store_name' => $input['store_name'] ?? ($input['business_name'] ?? ''),
                 'business_category_id' => $input['business_category_id'] ?? 0, 'country_code' => $input['country_code'] ?? 'IN',
                 'currency_code' => $input['currency_code'] ?? 'INR', 'timezone' => $input['timezone'] ?? 'Asia/Kolkata', 'locale' => $input['locale'] ?? 'en_IN',
-                'settings' => array('trial_started_at'=>gmdate('c'),'trial_ends_at'=>gmdate('c',time()+30*DAY_IN_SECONDS),'onboarding_status'=>'pending'),
+                'settings' => array('trial_started_at'=>gmdate('c'),'trial_ends_at'=>gmdate('c',time()+21*DAY_IN_SECONDS),'onboarding_status'=>'pending'),
             ), (int) $user_id);
             update_user_meta((int) $user_id, 'stoqenta_mobile', sanitize_text_field((string) ($input['mobile'] ?? '')));
             return array('user_id'=>(int)$user_id,'email'=>$email,'organization'=>$organization,'login_url'=>home_url('/login/'));
