@@ -108,14 +108,14 @@ final class Rest_Controller
         return new WP_REST_Response(array(
             'checked_at' => gmdate('c'),
             'android' => array(
-                'version' => '0.4.9',
-                'build' => 13,
+                'version' => '0.5.0',
+                'build' => 14,
                 'available' => true,
                 'required' => false,
-                'url' => plugins_url('downloads/Stoqenta-Android-0.4.9-global-arm64.apk', STOQENTA_PLUGIN_FILE),
-                'notes' => 'Uninterrupted sales with clear stock discrepancy guidance.',
+                'url' => plugins_url('downloads/Stoqenta-Android-0.5.0-global-arm64.apk', STOQENTA_PLUGIN_FILE),
+                'notes' => 'Updated ₹299 monthly plan labels and clearer trial messaging.',
             ),
-            'ios' => array('version' => '0.4.9', 'build' => 13, 'available' => false, 'required' => false, 'url' => '', 'notes' => 'App Store/TestFlight release pending Apple signing.'),
+            'ios' => array('version' => '0.5.0', 'build' => 14, 'available' => false, 'required' => false, 'url' => '', 'notes' => 'App Store/TestFlight release pending Apple signing.'),
             'windows' => array(
                 'version' => '0.4.2',
                 'build' => 5,
