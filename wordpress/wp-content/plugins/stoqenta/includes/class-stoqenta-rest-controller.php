@@ -108,14 +108,14 @@ final class Rest_Controller
         return new WP_REST_Response(array(
             'checked_at' => gmdate('c'),
             'android' => array(
-                'version' => '0.5.2',
-                'build' => 16,
+                'version' => '0.5.3',
+                'build' => 17,
                 'available' => true,
                 'required' => false,
-                'url' => plugins_url('downloads/Stoqenta-Android-0.5.2-global-arm64.apk', STOQENTA_PLUGIN_FILE),
-                'notes' => 'Adds WhatsApp/SMS growth messaging, Udhari manager preview, language options and richer responsive onboarding.',
+                'url' => plugins_url('downloads/Stoqenta-Android-0.5.3-global-arm64.apk', STOQENTA_PLUGIN_FILE),
+                'notes' => 'Improves button text visibility and adds monthly/yearly pricing presentation.',
             ),
-            'ios' => array('version' => '0.5.2', 'build' => 16, 'available' => false, 'required' => false, 'url' => '', 'notes' => 'App Store/TestFlight release pending Apple signing.'),
+            'ios' => array('version' => '0.5.3', 'build' => 17, 'available' => false, 'required' => false, 'url' => '', 'notes' => 'App Store/TestFlight release pending Apple signing.'),
             'windows' => array(
                 'version' => '0.4.2',
                 'build' => 5,
@@ -247,7 +247,8 @@ final class Rest_Controller
     public function subscription_checkout(WP_REST_Request $request): WP_REST_Response|WP_Error
     {
         try {
-            return new WP_REST_Response($this->billing->create_checkout(absint($request['organization_id']), get_current_user_id()), 201);
+            $billing_cycle = sanitize_key((string) ($request->get_param('billing_cycle') ?: 'monthly'));
+            return new WP_REST_Response($this->billing->create_checkout(absint($request['organization_id']), get_current_user_id(), $billing_cycle), 201);
         } catch (RuntimeException $error) {
             return $this->service_error($error);
         }

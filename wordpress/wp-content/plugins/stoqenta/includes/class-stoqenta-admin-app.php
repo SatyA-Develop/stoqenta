@@ -32,6 +32,7 @@ final class Admin_App
             'key_id' => 'stoqenta_razorpay_key_id',
             'key_secret' => 'stoqenta_razorpay_key_secret',
             'plan_id' => 'stoqenta_razorpay_plan_id',
+            'yearly_plan_id' => 'stoqenta_razorpay_yearly_plan_id',
             'webhook_secret' => 'stoqenta_razorpay_webhook_secret',
         );
         foreach ($fields as $field => $option) {
@@ -51,7 +52,7 @@ final class Admin_App
         ?>
         <div class="wrap"><h1>Stoqenta payment settings</h1>
             <?php if (isset($_GET['updated'])) : ?><div class="notice notice-success is-dismissible"><p>Razorpay Test Mode settings saved.</p></div><?php endif; ?>
-            <p>Secure server-only configuration for the single ₹299 monthly plan. Secret values are never sent to the browser app.</p>
+            <p>Secure server-only configuration for Stoqenta monthly and yearly Razorpay plans. Secret values are never sent to the browser app.</p>
             <p><strong>Status:</strong> <?php echo $configured ? 'Configured' : 'Configuration required'; ?></p>
             <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post">
                 <input type="hidden" name="action" value="stoqenta_save_billing">
@@ -59,7 +60,8 @@ final class Admin_App
                 <table class="form-table"><tbody>
                     <tr><th><label for="stq-rzp-key">Test Key ID</label></th><td><input id="stq-rzp-key" class="regular-text" name="key_id" autocomplete="off" required></td></tr>
                     <tr><th><label for="stq-rzp-secret">Test Key Secret</label></th><td><input id="stq-rzp-secret" class="regular-text" name="key_secret" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved secret"></td></tr>
-                    <tr><th><label for="stq-rzp-plan">Monthly Plan ID</label></th><td><input id="stq-rzp-plan" class="regular-text" name="plan_id" autocomplete="off" required></td></tr>
+                    <tr><th><label for="stq-rzp-plan">Monthly Plan ID</label></th><td><input id="stq-rzp-plan" class="regular-text" name="plan_id" autocomplete="off" required><p class="description">₹299/month plan.</p></td></tr>
+                    <tr><th><label for="stq-rzp-yearly-plan">Yearly Plan ID</label></th><td><input id="stq-rzp-yearly-plan" class="regular-text" name="yearly_plan_id" autocomplete="off"><p class="description">₹2,988/year plan, effectively ₹249/month. Leave blank until the Razorpay yearly plan is created.</p></td></tr>
                     <tr><th><label for="stq-rzp-webhook">Webhook Secret</label></th><td><input id="stq-rzp-webhook" class="regular-text" name="webhook_secret" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved secret"></td></tr>
                 </tbody></table>
                 <?php submit_button('Save Razorpay Test settings'); ?>
@@ -117,8 +119,8 @@ final class Admin_App
                     <div class="stq-quick-actions"><button class="stq-quick stq-quick-in" data-movement="stock_in" type="button"><span>＋</span><strong>Stock In</strong><small>Receive inventory</small></button><button class="stq-quick stq-quick-out" data-movement="stock_out" type="button"><span>−</span><strong>Stock Out</strong><small>Record usage or sale</small></button></div>
                 </section>
                 <section class="stq-billing-card stq-card" data-tour="billing">
-                    <div><span id="stq-billing-kicker" class="stq-card-kicker">21-day FREE TRIAL</span><h2 id="stq-billing-title">Loading your plan…</h2><p id="stq-billing-copy">Your trial and billing details will appear here.</p><small>One plan · 21 days free · ₹299/month · 7-day payment notice</small></div>
-                    <div class="stq-billing-action"><strong>₹299</strong><span>per month</span><button id="stq-billing-button" class="stq-button" type="button" disabled>Loading…</button></div>
+                    <div><span id="stq-billing-kicker" class="stq-card-kicker">21-day FREE TRIAL</span><h2 id="stq-billing-title">Loading your plan…</h2><p id="stq-billing-copy">Your trial and billing details will appear here.</p><small>Monthly ₹299 or yearly ₹2,988 · 21 days free · 7-day payment notice</small></div>
+                    <div class="stq-billing-action"><strong>₹299</strong><span>per month</span><button id="stq-billing-button" class="stq-button" type="button" disabled>Loading…</button><small>Yearly: ₹2,988/year</small></div>
                 </section>
                 <section class="stq-toolbar stq-card" data-tour="store">
                     <label>Business<select id="stq-organization"></select></label>

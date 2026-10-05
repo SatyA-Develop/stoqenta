@@ -169,6 +169,10 @@ type Subscription = {
   access_allowed: boolean;
   notice: string;
   price: { formatted: string; interval: string };
+  plans?: {
+    monthly?: { formatted: string; interval: string };
+    yearly?: { formatted: string; effective_monthly?: string; interval: string; saving?: string };
+  };
   gateway_configured: boolean;
   will_auto_renew: boolean;
 };
@@ -1050,14 +1054,14 @@ function Dashboard({
     if (subscription.status === "trialing") {
       Alert.alert(
         "Your trial is completely free",
-        `No payment is needed now. You have ${subscription.trial_days_remaining} free day(s) remaining. We will inform you before ₹299 becomes due.`,
+        `No payment is needed now. You have ${subscription.trial_days_remaining} free day(s) remaining. We will inform you before ₹299/month or ₹2,988/year becomes due.`,
       );
       return;
     }
     if (!subscription.gateway_configured) {
       Alert.alert(
         "Razorpay setup pending",
-        "Stoqenta has one plan: 21 days free, then ₹299 per month, with a 7-day payment notice period. Secure checkout will be enabled after Razorpay credentials are configured.",
+        "Stoqenta has one feature plan: 21 days free, then ₹299/month or ₹2,988/year, with a 7-day payment notice period. Secure checkout will be enabled after Razorpay credentials are configured.",
       );
       return;
     }
@@ -1597,7 +1601,7 @@ function Dashboard({
                 </Text>
                 <Text style={billingUi.text}>
                   {subscription.notice ||
-                    `${subscription.price.formatted} per month after ${new Date(subscription.trial_ends_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}. Payments are securely handled by Razorpay.`}
+                    `${subscription.price.formatted}/month or ₹2,988/year after ${new Date(subscription.trial_ends_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}. Payments are securely handled by Razorpay.`}
                 </Text>
               </View>
               <View style={billingUi.price}>
@@ -1605,10 +1609,11 @@ function Dashboard({
                   {subscription.price.formatted}
                 </Text>
                 <Text style={billingUi.priceUnit}>/ month</Text>
+                <Text style={billingUi.yearlyPrice}>₹2,988/year</Text>
               </View>
             </View>
             <Pressable
-              style={billingUi.button}
+              style={[billingUi.button, (billingBusy || subscription.status === "trialing") && billingUi.buttonDisabled]}
               onPress={openBilling}
               disabled={billingBusy || subscription.status === "trialing"}
             >
@@ -1625,7 +1630,7 @@ function Dashboard({
               </Text>
             </Pressable>
             <Text style={billingUi.note}>
-              One plan · 21 days free · ₹299/month · 7-day payment notice
+              One feature plan · 21 days free · ₹299/month or ₹2,988/year · 7-day payment notice
             </Text>
           </View>
         )}
@@ -2669,9 +2674,9 @@ function Button({
     <Pressable
       disabled={disabled}
       onPress={onPress}
-      style={[s.button, disabled && { opacity: 0.6 }]}
+      style={[s.button, disabled && s.buttonDisabled]}
     >
-      <Text style={s.buttonText}>{text} →</Text>
+      <Text style={[s.buttonText, disabled && s.buttonTextDisabled]}>{text} →</Text>
     </Pressable>
   );
 }
@@ -2727,6 +2732,7 @@ const billingUi = StyleSheet.create({
   price: { alignItems: "flex-end" },
   priceValue: { fontSize: 20, color: "#fff", fontWeight: "900" },
   priceUnit: { fontSize: 9, color: "#AFC3E2", fontWeight: "700" },
+  yearlyPrice: { fontSize: 9, color: "#61E6C3", fontWeight: "900", marginTop: 4 },
   button: {
     minHeight: 45,
     alignItems: "center",
@@ -2734,6 +2740,11 @@ const billingUi = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: "#2563EB",
     marginTop: 16,
+  },
+  buttonDisabled: {
+    backgroundColor: "#DBEAFE",
+    borderWidth: 1,
+    borderColor: "#93C5FD",
   },
   buttonText: { fontSize: 12, color: "#fff", fontWeight: "900" },
   note: { fontSize: 9, color: "#8FA8CD", textAlign: "center", marginTop: 9 },
@@ -3385,7 +3396,15 @@ const s = StyleSheet.create({
     shadowRadius: 16,
     elevation: 5,
   },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  buttonText: { color: "#fff", fontSize: 16, fontWeight: "800" },
+  buttonDisabled: {
+    backgroundColor: "#DBEAFE",
+    borderWidth: 1,
+    borderColor: "#93C5FD",
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  buttonTextDisabled: { color: "#0F3B8F", fontWeight: "900" },
   link: {
     textAlign: "center",
     color: "#2563EB",

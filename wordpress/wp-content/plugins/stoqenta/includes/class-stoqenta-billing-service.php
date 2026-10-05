@@ -9,8 +9,9 @@ use WP_Error;
 
 final class Billing_Service
 {
-    public const PRICE_PAISE = 29900;
-    public const TRIAL_DAYS = 30;
+    public const MONTHLY_PRICE_PAISE = 29900;
+    public const YEARLY_PRICE_PAISE = 298800;
+    public const TRIAL_DAYS = 21;
     public const GRACE_DAYS = 7;
 
     /** @return array<string,mixed> */
@@ -41,7 +42,7 @@ final class Billing_Service
         $access_allowed = 'payment_required' !== $status;
 
         return array(
-            'plan_name' => 'Stoqenta Monthly',
+            'plan_name' => 'Stoqenta',
             'status' => $status,
             'trial_started_at' => gmdate('c', $trial_start),
             'trial_ends_at' => gmdate('c', $trial_end),
@@ -53,8 +54,12 @@ final class Billing_Service
             'payment_due' => in_array($status, array('grace_period', 'payment_required'), true),
             'notice' => 'grace_period' === $status
                 ? sprintf('Payment is due. Inventory updates remain available for %d more day(s).', max(0, (int) ceil(($grace_end - $now) / DAY_IN_SECONDS)))
-                : ('payment_required' === $status ? 'The 7-day payment notice period has ended. Subscribe to resume inventory updates.' : ('trialing' === $status ? sprintf('No payment is needed now. Your free trial has %d day(s) remaining; we will inform you before ₹299 becomes due.', max(0, (int) ceil(($trial_end - $now) / DAY_IN_SECONDS))) : '')),
-            'price' => array('amount' => self::PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹299', 'interval' => 'month'),
+                : ('payment_required' === $status ? 'The 7-day payment notice period has ended. Subscribe to resume inventory updates.' : ('trialing' === $status ? sprintf('No payment is needed now. Your free trial has %d day(s) remaining; we will inform you before ₹299/month or ₹2,988/year becomes due.', max(0, (int) ceil(($trial_end - $now) / DAY_IN_SECONDS))) : '')),
+            'price' => array('amount' => self::MONTHLY_PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹299', 'interval' => 'month'),
+            'plans' => array(
+                'monthly' => array('amount' => self::MONTHLY_PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹299', 'interval' => 'month', 'label' => 'Monthly', 'saving' => ''),
+                'yearly' => array('amount' => self::YEARLY_PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹2,988', 'effective_monthly' => '₹249', 'interval' => 'year', 'label' => 'Yearly', 'saving' => 'Save ₹600 every year'),
+            ),
             'gateway' => 'razorpay',
             'gateway_configured' => $this->configured(),
             'razorpay_subscription_id' => (string) ($settings['razorpay_subscription_id'] ?? ''),
@@ -68,9 +73,10 @@ final class Billing_Service
     }
 
     /** @return array<string,mixed> */
-    public function create_checkout(int $organization_id, int $user_id): array
+    public function create_checkout(int $organization_id, int $user_id, string $billing_cycle = 'monthly'): array
     {
-        if (! $this->configured()) {
+        $billing_cycle = 'yearly' === sanitize_key($billing_cycle) ? 'yearly' : 'monthly';
+        if (! $this->configured($billing_cycle)) {
             throw new RuntimeException('razorpay_not_configured');
         }
         $organization = $this->organization($organization_id);
@@ -91,12 +97,12 @@ final class Billing_Service
                 'Content-Type' => 'application/json',
             ),
             'body' => wp_json_encode(array(
-                'plan_id' => $this->plan_id(),
+                'plan_id' => $this->plan_id($billing_cycle),
                 'total_count' => max(1, (int) (getenv('STOQENTA_RAZORPAY_TOTAL_COUNT') ?: 120)),
                 'quantity' => 1,
                 'customer_notify' => true,
                 'start_at' => $start_at,
-                'notes' => array('organization_id' => (string) $organization_id, 'owner_user_id' => (string) $user_id),
+                'notes' => array('organization_id' => (string) $organization_id, 'owner_user_id' => (string) $user_id, 'billing_cycle' => $billing_cycle),
             )),
         ));
         if (is_wp_error($response)) {
@@ -107,6 +113,7 @@ final class Billing_Service
             throw new RuntimeException('razorpay_subscription_failed');
         }
         $settings['subscription_status'] = sanitize_key((string) ($body['status'] ?? 'created'));
+        $settings['billing_cycle'] = $billing_cycle;
         $settings['razorpay_subscription_id'] = sanitize_text_field((string) $body['id']);
         $settings['razorpay_checkout_url'] = esc_url_raw((string) ($body['short_url'] ?? ''));
         $this->save_settings($organization_id, $settings);
@@ -139,14 +146,19 @@ final class Billing_Service
         return true;
     }
 
-    public function configured(): bool
+    public function configured(string $billing_cycle = 'monthly'): bool
     {
-        return '' !== $this->key_id() && '' !== $this->key_secret() && '' !== $this->plan_id();
+        return '' !== $this->key_id() && '' !== $this->key_secret() && '' !== $this->plan_id($billing_cycle);
     }
 
     private function key_id(): string { return $this->credential('STOQENTA_RAZORPAY_KEY_ID', 'stoqenta_razorpay_key_id'); }
     private function key_secret(): string { return $this->credential('STOQENTA_RAZORPAY_KEY_SECRET', 'stoqenta_razorpay_key_secret'); }
-    private function plan_id(): string { return $this->credential('STOQENTA_RAZORPAY_PLAN_ID', 'stoqenta_razorpay_plan_id'); }
+    private function plan_id(string $billing_cycle = 'monthly'): string
+    {
+        return 'yearly' === sanitize_key($billing_cycle)
+            ? $this->credential('STOQENTA_RAZORPAY_YEARLY_PLAN_ID', 'stoqenta_razorpay_yearly_plan_id')
+            : $this->credential('STOQENTA_RAZORPAY_PLAN_ID', 'stoqenta_razorpay_plan_id');
+    }
 
     private function credential(string $environment_key, string $option_key): string
     {
