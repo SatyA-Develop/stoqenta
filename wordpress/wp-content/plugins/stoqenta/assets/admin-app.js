@@ -94,7 +94,7 @@
     $("#stq-billing-title").textContent = label[1];
     $("#stq-billing-copy").textContent =
       subscription.notice ||
-      `₹999 per month after ${ends}. Payments are securely handled by Razorpay.`;
+      `₹299 per month after ${ends}. Payments are securely handled by Razorpay.`;
     const button = $("#stq-billing-button");
     button.disabled = status === "trialing";
     button.textContent = status === "trialing"
@@ -102,20 +102,20 @@
       : subscription.gateway_configured
       ? status === "active"
         ? "Manage billing"
-        : "Pay ₹999 securely"
+        : "Pay ₹299 securely"
       : "Razorpay setup pending";
   }
   async function openBilling() {
     if (!subscription) return;
     if (subscription.status === "trialing") {
       message(
-        "No payment is needed during your 30-day free trial. We will inform you before ₹999 becomes due.",
+        "No payment is needed during your 30-day free trial. We will inform you before ₹299 becomes due.",
       );
       return;
     }
     if (!subscription.gateway_configured) {
       message(
-        "Stoqenta has one plan: 30 days free, then ₹999 per month, with a 7-day payment notice period. Razorpay setup is pending.",
+        "Stoqenta has one plan: 30 days free, then ₹299 per month, with a 7-day payment notice period. Razorpay setup is pending.",
       );
       return;
     }

@@ -9,7 +9,7 @@ use WP_Error;
 
 final class Billing_Service
 {
-    public const PRICE_PAISE = 99900;
+    public const PRICE_PAISE = 29900;
     public const TRIAL_DAYS = 30;
     public const GRACE_DAYS = 7;
 
@@ -53,8 +53,8 @@ final class Billing_Service
             'payment_due' => in_array($status, array('grace_period', 'payment_required'), true),
             'notice' => 'grace_period' === $status
                 ? sprintf('Payment is due. Inventory updates remain available for %d more day(s).', max(0, (int) ceil(($grace_end - $now) / DAY_IN_SECONDS)))
-                : ('payment_required' === $status ? 'The 7-day payment notice period has ended. Subscribe to resume inventory updates.' : ('trialing' === $status ? sprintf('No payment is needed now. Your free trial has %d day(s) remaining; we will inform you before ₹999 becomes due.', max(0, (int) ceil(($trial_end - $now) / DAY_IN_SECONDS))) : '')),
-            'price' => array('amount' => self::PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹999', 'interval' => 'month'),
+                : ('payment_required' === $status ? 'The 7-day payment notice period has ended. Subscribe to resume inventory updates.' : ('trialing' === $status ? sprintf('No payment is needed now. Your free trial has %d day(s) remaining; we will inform you before ₹299 becomes due.', max(0, (int) ceil(($trial_end - $now) / DAY_IN_SECONDS))) : '')),
+            'price' => array('amount' => self::PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹299', 'interval' => 'month'),
             'gateway' => 'razorpay',
             'gateway_configured' => $this->configured(),
             'razorpay_subscription_id' => (string) ($settings['razorpay_subscription_id'] ?? ''),

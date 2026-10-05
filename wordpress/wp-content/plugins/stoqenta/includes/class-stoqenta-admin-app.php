@@ -51,7 +51,7 @@ final class Admin_App
         ?>
         <div class="wrap"><h1>Stoqenta payment settings</h1>
             <?php if (isset($_GET['updated'])) : ?><div class="notice notice-success is-dismissible"><p>Razorpay Test Mode settings saved.</p></div><?php endif; ?>
-            <p>Secure server-only configuration for the single ₹999 monthly plan. Secret values are never sent to the browser app.</p>
+            <p>Secure server-only configuration for the single ₹299 monthly plan. Secret values are never sent to the browser app.</p>
             <p><strong>Status:</strong> <?php echo $configured ? 'Configured' : 'Configuration required'; ?></p>
             <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post">
                 <input type="hidden" name="action" value="stoqenta_save_billing">
@@ -117,8 +117,8 @@ final class Admin_App
                     <div class="stq-quick-actions"><button class="stq-quick stq-quick-in" data-movement="stock_in" type="button"><span>＋</span><strong>Stock In</strong><small>Receive inventory</small></button><button class="stq-quick stq-quick-out" data-movement="stock_out" type="button"><span>−</span><strong>Stock Out</strong><small>Record usage or sale</small></button></div>
                 </section>
                 <section class="stq-billing-card stq-card" data-tour="billing">
-                    <div><span id="stq-billing-kicker" class="stq-card-kicker">30-DAY FREE TRIAL</span><h2 id="stq-billing-title">Loading your plan…</h2><p id="stq-billing-copy">Your trial and billing details will appear here.</p><small>One plan · 30 days free · ₹999/month · 7-day payment notice</small></div>
-                    <div class="stq-billing-action"><strong>₹999</strong><span>per month</span><button id="stq-billing-button" class="stq-button" type="button" disabled>Loading…</button></div>
+                    <div><span id="stq-billing-kicker" class="stq-card-kicker">30-DAY FREE TRIAL</span><h2 id="stq-billing-title">Loading your plan…</h2><p id="stq-billing-copy">Your trial and billing details will appear here.</p><small>One plan · 30 days free · ₹299/month · 7-day payment notice</small></div>
+                    <div class="stq-billing-action"><strong>₹299</strong><span>per month</span><button id="stq-billing-button" class="stq-button" type="button" disabled>Loading…</button></div>
                 </section>
                 <section class="stq-toolbar stq-card" data-tour="store">
                     <label>Business<select id="stq-organization"></select></label>

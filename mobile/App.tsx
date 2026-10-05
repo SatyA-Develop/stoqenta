@@ -604,7 +604,7 @@ function RegistrationSuccess({
           <View style={s.trialBadge}>
             <Text style={s.trialDot}>●</Text>
             <Text style={s.trialText}>
-              30 days free · then ₹999/month · 7-day notice
+              30 days free · then ₹299/month · 7-day notice
             </Text>
           </View>
           <Button text="Continue to login" onPress={onContinue} />
@@ -988,14 +988,14 @@ function Dashboard({
     if (subscription.status === "trialing") {
       Alert.alert(
         "Your trial is completely free",
-        `No payment is needed now. You have ${subscription.trial_days_remaining} free day(s) remaining. We will inform you before ₹999 becomes due.`,
+        `No payment is needed now. You have ${subscription.trial_days_remaining} free day(s) remaining. We will inform you before ₹299 becomes due.`,
       );
       return;
     }
     if (!subscription.gateway_configured) {
       Alert.alert(
         "Razorpay setup pending",
-        "Stoqenta has one plan: 30 days free, then ₹999 per month, with a 7-day payment notice period. Secure checkout will be enabled after Razorpay credentials are configured.",
+        "Stoqenta has one plan: 30 days free, then ₹299 per month, with a 7-day payment notice period. Secure checkout will be enabled after Razorpay credentials are configured.",
       );
       return;
     }
@@ -1558,12 +1558,12 @@ function Dashboard({
                   : subscription.gateway_configured
                     ? subscription.status === "active"
                       ? "Manage billing"
-                      : "Pay ₹999 securely"
+                      : "Pay ₹299 securely"
                     : "Razorpay setup pending"}
               </Text>
             </Pressable>
             <Text style={billingUi.note}>
-              One plan · 30 days free · ₹999/month · 7-day payment notice
+              One plan · 30 days free · ₹299/month · 7-day payment notice
             </Text>
           </View>
         )}
