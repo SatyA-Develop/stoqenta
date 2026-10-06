@@ -96,9 +96,11 @@
       subscription.notice ||
       `₹299/month or ₹2,988/year after ${ends}. Payments are securely handled by Razorpay.`;
     const button = $("#stq-billing-button");
-    button.disabled = status === "trialing";
+    button.disabled = false;
     button.textContent = status === "trialing"
-      ? `₹1 intro active · due after ${ends}`
+      ? subscription.intro_payment_paid
+        ? `₹1 paid · regular plan due after ${ends}`
+        : "Pay ₹1 to activate intro"
       : subscription.gateway_configured
       ? status === "active"
         ? "Manage billing"
@@ -107,12 +109,6 @@
   }
   async function openBilling() {
     if (!subscription) return;
-    if (subscription.status === "trialing") {
-      message(
-        "Your ₹1 intro period is active for the first 21 days. We will inform you before ₹299/month or ₹2,988/year becomes due.",
-      );
-      return;
-    }
     if (!subscription.gateway_configured) {
       message(
         "Stoqenta has one feature plan: ₹1 for the first 21 days, then ₹299/month or ₹2,988/year, with a 7-day payment notice period. Razorpay setup is pending.",

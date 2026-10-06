@@ -169,6 +169,9 @@ type Subscription = {
   access_allowed: boolean;
   notice: string;
   price: { formatted: string; interval: string };
+  intro_payment_paid?: boolean;
+  intro_payment_status?: string;
+  intro_price?: { formatted: string; interval: string };
   plans?: {
     monthly?: { formatted: string; interval: string };
     yearly?: { formatted: string; effective_monthly?: string; interval: string; saving?: string };
@@ -1051,13 +1054,6 @@ function Dashboard({
   };
   const openBilling = async () => {
     if (!org || !subscription) return;
-    if (subscription.status === "trialing") {
-      Alert.alert(
-        "Your ₹1 intro period is active",
-        `You have ${subscription.trial_days_remaining} intro day(s) remaining. We will inform you before ₹299/month or ₹2,988/year becomes due.`,
-      );
-      return;
-    }
     if (!subscription.gateway_configured) {
       Alert.alert(
         "Razorpay setup pending",
@@ -1613,13 +1609,15 @@ function Dashboard({
               </View>
             </View>
             <Pressable
-              style={[billingUi.button, (billingBusy || subscription.status === "trialing") && billingUi.buttonDisabled]}
+              style={[billingUi.button, billingBusy && billingUi.buttonDisabled]}
               onPress={openBilling}
-              disabled={billingBusy || subscription.status === "trialing"}
+              disabled={billingBusy}
             >
               <Text style={billingUi.buttonText}>
                 {subscription.status === "trialing"
-                  ? `₹1 intro active · ${subscription.trial_days_remaining} day(s) left`
+                  ? subscription.intro_payment_paid
+                    ? `₹1 paid · ${subscription.trial_days_remaining} intro day(s) left`
+                    : "Pay ₹1 to activate intro"
                   : billingBusy
                   ? "Opening…"
                   : subscription.gateway_configured

@@ -9,6 +9,7 @@ use WP_Error;
 
 final class Billing_Service
 {
+    public const INTRO_PRICE_PAISE = 100;
     public const MONTHLY_PRICE_PAISE = 29900;
     public const YEARLY_PRICE_PAISE = 298800;
     public const TRIAL_DAYS = 21;
@@ -52,6 +53,9 @@ final class Billing_Service
             'grace_days_remaining' => 'grace_period' === $status ? max(0, (int) ceil(($grace_end - $now) / DAY_IN_SECONDS)) : 0,
             'access_allowed' => $access_allowed,
             'payment_due' => in_array($status, array('grace_period', 'payment_required'), true),
+            'intro_price' => array('amount' => self::INTRO_PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹1', 'interval' => 'first_21_days'),
+            'intro_payment_status' => sanitize_key((string) ($settings['intro_payment_status'] ?? 'pending')),
+            'intro_payment_paid' => 'paid' === sanitize_key((string) ($settings['intro_payment_status'] ?? 'pending')),
             'notice' => 'grace_period' === $status
                 ? sprintf('Payment is due. Inventory updates remain available for %d more day(s).', max(0, (int) ceil(($grace_end - $now) / DAY_IN_SECONDS)))
                 : ('payment_required' === $status ? 'The 7-day payment notice period has ended. Subscribe to resume inventory updates.' : ('trialing' === $status ? sprintf('Your ₹1 intro access has %d day(s) remaining; we will inform you before ₹299/month or ₹2,988/year becomes due.', max(0, (int) ceil(($trial_end - $now) / DAY_IN_SECONDS))) : '')),
@@ -87,7 +91,7 @@ final class Billing_Service
 
         $summary = $this->summary($organization_id);
         if ('trialing' === $summary['status']) {
-            throw new RuntimeException('trial_payment_not_due');
+            return $this->create_intro_checkout($organization_id, $user_id);
         }
         $start_at = max(time() + 300, strtotime((string) $summary['trial_ends_at']) ?: time() + 300);
         $response = wp_remote_post('https://api.razorpay.com/v1/subscriptions', array(
@@ -120,6 +124,51 @@ final class Billing_Service
         return array_merge($this->summary($organization_id), array('checkout_url' => $settings['razorpay_checkout_url']));
     }
 
+    /** @return array<string,mixed> */
+    private function create_intro_checkout(int $organization_id, int $user_id): array
+    {
+        if ('' === $this->key_id() || '' === $this->key_secret()) {
+            throw new RuntimeException('razorpay_not_configured');
+        }
+        $organization = $this->organization($organization_id);
+        $settings = $this->settings($organization);
+        if ('paid' === sanitize_key((string) ($settings['intro_payment_status'] ?? ''))) {
+            return array_merge($this->summary($organization_id), array('checkout_url' => (string) ($settings['intro_payment_checkout_url'] ?? '')));
+        }
+        if (! empty($settings['intro_payment_checkout_url'])) {
+            return array_merge($this->summary($organization_id), array('checkout_url' => (string) $settings['intro_payment_checkout_url']));
+        }
+        $response = wp_remote_post('https://api.razorpay.com/v1/payment_links', array(
+            'timeout' => 25,
+            'headers' => array(
+                'Authorization' => 'Basic ' . base64_encode($this->key_id() . ':' . $this->key_secret()),
+                'Content-Type' => 'application/json',
+            ),
+            'body' => wp_json_encode(array(
+                'amount' => self::INTRO_PRICE_PAISE,
+                'currency' => 'INR',
+                'accept_partial' => false,
+                'description' => 'Stoqenta intro access - first 21 days',
+                'reference_id' => 'stq_intro_' . $organization_id . '_' . time(),
+                'callback_url' => esc_url_raw(home_url('/app/?stq_payment=intro')),
+                'callback_method' => 'get',
+                'notes' => array('organization_id' => (string) $organization_id, 'owner_user_id' => (string) $user_id, 'payment_type' => 'intro_21_days'),
+            )),
+        ));
+        if (is_wp_error($response)) {
+            throw new RuntimeException('razorpay_unavailable');
+        }
+        $body = json_decode((string) wp_remote_retrieve_body($response), true);
+        if (wp_remote_retrieve_response_code($response) >= 300 || ! is_array($body) || empty($body['id']) || empty($body['short_url'])) {
+            throw new RuntimeException('razorpay_intro_link_failed');
+        }
+        $settings['intro_payment_status'] = sanitize_key((string) ($body['status'] ?? 'created'));
+        $settings['intro_payment_link_id'] = sanitize_text_field((string) $body['id']);
+        $settings['intro_payment_checkout_url'] = esc_url_raw((string) $body['short_url']);
+        $this->save_settings($organization_id, $settings);
+        return array_merge($this->summary($organization_id), array('checkout_url' => $settings['intro_payment_checkout_url']));
+    }
+
     public function handle_webhook(string $body, string $signature, string $event_id): bool|WP_Error
     {
         $secret = $this->credential('STOQENTA_RAZORPAY_WEBHOOK_SECRET', 'stoqenta_razorpay_webhook_secret');
@@ -130,6 +179,20 @@ final class Billing_Service
             return true;
         }
         $payload = json_decode($body, true);
+        $payment_link = $payload['payload']['payment_link']['entity'] ?? null;
+        if (is_array($payment_link)) {
+            $organization_id = absint($payment_link['notes']['organization_id'] ?? 0);
+            if ($organization_id) {
+                $organization = $this->organization($organization_id);
+                $settings = $this->settings($organization);
+                $settings['intro_payment_link_id'] = sanitize_text_field((string) ($payment_link['id'] ?? ''));
+                $settings['intro_payment_status'] = sanitize_key((string) ($payment_link['status'] ?? 'created'));
+                $settings['intro_payment_checkout_url'] = esc_url_raw((string) ($payment_link['short_url'] ?? ($settings['intro_payment_checkout_url'] ?? '')));
+                $this->save_settings($organization_id, $settings);
+            }
+            if ('' !== $event_id) set_transient('stoqenta_rzp_' . md5($event_id), 1, 7 * DAY_IN_SECONDS);
+            return true;
+        }
         $subscription = $payload['payload']['subscription']['entity'] ?? null;
         $organization_id = absint($subscription['notes']['organization_id'] ?? 0);
         if (! is_array($subscription) || ! $organization_id) {
