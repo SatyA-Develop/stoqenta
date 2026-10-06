@@ -11,6 +11,7 @@ final class Admin_App
         add_action('admin_menu', array($this, 'menu'));
         add_action('admin_enqueue_scripts', array($this, 'assets'));
         add_action('admin_post_stoqenta_save_billing', array($this, 'save_billing'));
+        add_action('admin_post_stoqenta_save_email', array($this, 'save_email'));
     }
 
     public function menu(): void
@@ -20,6 +21,7 @@ final class Admin_App
             'read', 'stoqenta-app', array($this, 'render'), 'dashicons-chart-area', 2
         );
         add_submenu_page('stoqenta-app', __('Payment settings', 'stoqenta'), __('Payment settings', 'stoqenta'), 'manage_options', 'stoqenta-billing-settings', array($this, 'render_billing_settings'));
+        add_submenu_page('stoqenta-app', __('Email settings', 'stoqenta'), __('Email settings', 'stoqenta'), 'manage_options', 'stoqenta-email-settings', array($this, 'render_email_settings'));
     }
 
     public function save_billing(): void
@@ -45,6 +47,48 @@ final class Admin_App
         exit;
     }
 
+    public function save_email(): void
+    {
+        if (! current_user_can('manage_options')) {
+            wp_die(esc_html__('You do not have permission to change email settings.', 'stoqenta'));
+        }
+        check_admin_referer('stoqenta_save_email');
+
+        $fields = array(
+            'from_name' => 'stoqenta_smtp_from_name',
+            'from_email' => 'stoqenta_smtp_from_email',
+            'host' => 'stoqenta_smtp_host',
+            'username' => 'stoqenta_smtp_username',
+            'encryption' => 'stoqenta_smtp_encryption',
+        );
+
+        foreach ($fields as $field => $option) {
+            $value = isset($_POST[$field]) ? trim(sanitize_text_field(wp_unslash((string) $_POST[$field]))) : '';
+            if ('from_email' === $field || 'username' === $field) {
+                $value = sanitize_email($value);
+            }
+            if ('encryption' === $field && ! in_array($value, array('ssl', 'tls'), true)) {
+                $value = 'ssl';
+            }
+            update_option($option, $value, false);
+        }
+
+        $port = isset($_POST['port']) ? absint($_POST['port']) : 465;
+        update_option('stoqenta_smtp_port', (string) ($port ?: 465), false);
+
+        $password = isset($_POST['password']) ? trim((string) wp_unslash($_POST['password'])) : '';
+        if ($password !== '') {
+            update_option('stoqenta_smtp_password', $password, false);
+        }
+
+        if (isset($_POST['clear_password']) && '1' === (string) $_POST['clear_password']) {
+            delete_option('stoqenta_smtp_password');
+        }
+
+        wp_safe_redirect(add_query_arg(array('page' => 'stoqenta-email-settings', 'updated' => '1'), admin_url('admin.php')));
+        exit;
+    }
+
     public function render_billing_settings(): void
     {
         if (! current_user_can('manage_options')) return;
@@ -65,6 +109,35 @@ final class Admin_App
                     <tr><th><label for="stq-rzp-webhook">Webhook Secret</label></th><td><input id="stq-rzp-webhook" class="regular-text" name="webhook_secret" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved secret"></td></tr>
                 </tbody></table>
                 <?php submit_button('Save Razorpay Test settings'); ?>
+            </form>
+        </div>
+        <?php
+    }
+
+    public function render_email_settings(): void
+    {
+        if (! current_user_can('manage_options')) return;
+        $mailer = new Mailer();
+        $configured = $mailer->configured();
+        ?>
+        <div class="wrap"><h1>Stoqenta email settings</h1>
+            <?php if (isset($_GET['updated'])) : ?><div class="notice notice-success is-dismissible"><p>Zoho SMTP email settings saved.</p></div><?php endif; ?>
+            <p>Configure the sender used for registration OTP, support form, password, and other WordPress emails. Secret values are stored server-side and are not sent to the browser app.</p>
+            <p><strong>Status:</strong> <?php echo $configured ? 'Configured' : 'SMTP password required'; ?></p>
+            <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post">
+                <input type="hidden" name="action" value="stoqenta_save_email">
+                <?php wp_nonce_field('stoqenta_save_email'); ?>
+                <table class="form-table"><tbody>
+                    <tr><th><label for="stq-mail-from-name">From name</label></th><td><input id="stq-mail-from-name" class="regular-text" name="from_name" value="<?php echo esc_attr($mailer->setting('from_name', 'Stoqenta')); ?>" required></td></tr>
+                    <tr><th><label for="stq-mail-from-email">From email</label></th><td><input id="stq-mail-from-email" class="regular-text" name="from_email" type="email" value="<?php echo esc_attr($mailer->setting('from_email', 'support@stoqenta.com')); ?>" required></td></tr>
+                    <tr><th><label for="stq-mail-host">SMTP host</label></th><td><input id="stq-mail-host" class="regular-text" name="host" value="<?php echo esc_attr($mailer->setting('host', 'smtp.zoho.in')); ?>" required><p class="description">Zoho India usually uses smtp.zoho.in.</p></td></tr>
+                    <tr><th><label for="stq-mail-port">Port</label></th><td><input id="stq-mail-port" class="small-text" name="port" type="number" value="<?php echo esc_attr($mailer->setting('port', '465')); ?>" required></td></tr>
+                    <tr><th><label for="stq-mail-encryption">Encryption</label></th><td><select id="stq-mail-encryption" name="encryption"><option value="ssl" <?php selected($mailer->setting('encryption', 'ssl'), 'ssl'); ?>>SSL</option><option value="tls" <?php selected($mailer->setting('encryption', 'ssl'), 'tls'); ?>>TLS</option></select></td></tr>
+                    <tr><th><label for="stq-mail-username">SMTP username</label></th><td><input id="stq-mail-username" class="regular-text" name="username" type="email" value="<?php echo esc_attr($mailer->setting('username', 'support@stoqenta.com')); ?>" required></td></tr>
+                    <tr><th><label for="stq-mail-password">SMTP/app password</label></th><td><input id="stq-mail-password" class="regular-text" name="password" type="password" autocomplete="new-password" placeholder="<?php echo $mailer->password() !== '' ? 'Saved — leave blank to keep current password' : 'Zoho mailbox app password required'; ?>"><p class="description">Use the Zoho app password or mailbox SMTP password for support@stoqenta.com. Do not enter it in chat.</p></td></tr>
+                    <?php if ($mailer->password() !== '') : ?><tr><th>Clear saved password</th><td><label><input name="clear_password" type="checkbox" value="1"> Remove the saved SMTP password</label></td></tr><?php endif; ?>
+                </tbody></table>
+                <?php submit_button('Save Zoho SMTP settings'); ?>
             </form>
         </div>
         <?php

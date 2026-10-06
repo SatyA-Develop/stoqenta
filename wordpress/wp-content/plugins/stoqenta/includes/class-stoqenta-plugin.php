@@ -24,6 +24,7 @@ final class Plugin
         add_action('rest_api_init', array(new Inventory_REST_Controller(new Catalog_Service(), new Inventory_Service()), 'register_routes'));
         add_action('rest_api_init', array(new Auth_REST_Controller($auth, new Registration_Service(new Organization_Service()), new Email_Verification_Service()), 'register_routes'));
         add_action('admin_notices', array($this, 'schema_notice'));
+        (new Mailer())->boot();
         (new Admin_App())->boot();
         (new Frontend_App())->boot();
         (new Marketing_Site())->boot();
