@@ -121,7 +121,7 @@ final class Admin_App
                 </section>
                 <section class="stq-billing-card stq-card" data-tour="billing">
                     <div><span id="stq-billing-kicker" class="stq-card-kicker">₹1 / 21-DAY INTRO</span><h2 id="stq-billing-title">Loading your plan…</h2><p id="stq-billing-copy">Your intro offer and billing details will appear here.</p><small>₹1 for 21 days · monthly ₹299 or yearly ₹2,988 · 7-day payment notice</small></div>
-                    <div class="stq-billing-action"><strong>₹299</strong><span>per month</span><button id="stq-billing-button" class="stq-button" type="button" disabled>Loading…</button><small>Yearly: ₹2,988/year</small></div>
+                    <div class="stq-billing-action"><strong id="stq-billing-price">₹299</strong><span id="stq-billing-period">per month</span><label class="stq-billing-choice">Billing<select id="stq-billing-cycle"><option value="monthly">Monthly · ₹299</option><option value="yearly">Yearly · ₹2,988</option></select></label><button id="stq-billing-button" class="stq-button" type="button" disabled>Loading…</button><small>Yearly saves ₹600/year</small></div>
                 </section>
                 <section class="stq-toolbar stq-card" data-tour="store">
                     <label>Business<select id="stq-organization"></select></label>

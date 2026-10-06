@@ -8,6 +8,38 @@
 .stq-site,.stq-auth-page,.stq-app{
     overflow-x:hidden!important;
 }
+body:has(.stq-site),
+body:has(.stq-content-site){
+    background:#eef3fb!important;
+}
+.stq-site,
+.stq-content-site{
+    width:min(calc(100% - 48px),1180px)!important;
+    max-width:1180px!important;
+    margin-left:auto!important;
+    margin-right:auto!important;
+    background:#fff!important;
+    box-shadow:0 0 0 1px rgba(7,22,47,.04),0 28px 90px rgba(7,22,47,.10);
+}
+.stq-site-nav,
+.stq-section,
+.stq-simple-suite,
+.stq-steps,
+.stq-trust,
+.stq-home-faq,
+.stq-site-footer{
+    max-width:1280px!important;
+}
+.stq-hero,
+.stq-industries,
+.stq-intelligence{
+    padding-left:48px!important;
+    padding-right:48px!important;
+}
+.stq-content-hero{
+    padding-left:48px!important;
+    padding-right:48px!important;
+}
 .stq-site-button,
 .stq-site button,
 .stq-auth-page button,
@@ -138,5 +170,18 @@
     .stq-form-grid,
     .stq-report-actions{
         grid-template-columns:1fr!important;
+    }
+    .stq-site,
+    .stq-content-site{
+        width:100%!important;
+        max-width:100%!important;
+        box-shadow:none!important;
+    }
+    .stq-hero,
+    .stq-industries,
+    .stq-intelligence,
+    .stq-content-hero{
+        padding-left:18px!important;
+        padding-right:18px!important;
     }
 }

@@ -100,6 +100,13 @@
       subscription.notice ||
       `₹299/month or ₹2,988/year after ${ends}. Payments are securely handled by Razorpay.`;
     const button = $("#stq-billing-button");
+    const cycle = $("#stq-billing-cycle")?.value || "monthly";
+    const price = $("#stq-billing-price");
+    const period = $("#stq-billing-period");
+    if (price && period) {
+      price.textContent = cycle === "yearly" ? "₹2,988" : "₹299";
+      period.textContent = cycle === "yearly" ? "per year" : "per month";
+    }
     button.disabled = false;
     button.textContent = status === "trialing"
       ? subscription.intro_payment_paid
@@ -124,7 +131,12 @@
     try {
       const checkout = await api(
         `organizations/${$("#stq-organization").value}/subscription/checkout`,
-        { method: "POST" },
+        {
+          method: "POST",
+          body: JSON.stringify({
+            billing_cycle: $("#stq-billing-cycle")?.value || "monthly",
+          }),
+        },
       );
       if (!checkout.checkout_url)
         throw new Error("Checkout link is not available.");
@@ -523,6 +535,7 @@
     message("Language preference saved. Full translations will use this setting.");
   });
   $("#stq-billing-button").addEventListener("click", openBilling);
+  $("#stq-billing-cycle")?.addEventListener("change", renderBilling);
   const tourSteps = [
     {
       target: "overview",
