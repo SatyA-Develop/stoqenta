@@ -85,8 +85,8 @@
         ],
         payment_required: ["PAYMENT REQUIRED", "Inventory updates are paused"],
         trialing: [
-          "21-day FREE TRIAL",
-          `${subscription.trial_days_remaining} days free remaining`,
+          "₹1 / 21-DAY INTRO",
+          `${subscription.trial_days_remaining} intro day(s) remaining`,
         ],
       },
       label = labels[status] || labels.trialing;
@@ -98,7 +98,7 @@
     const button = $("#stq-billing-button");
     button.disabled = status === "trialing";
     button.textContent = status === "trialing"
-      ? `No payment needed · due after ${ends}`
+      ? `₹1 intro active · due after ${ends}`
       : subscription.gateway_configured
       ? status === "active"
         ? "Manage billing"
@@ -109,13 +109,13 @@
     if (!subscription) return;
     if (subscription.status === "trialing") {
       message(
-        "No payment is needed during your 21-day free trial. We will inform you before ₹299/month or ₹2,988/year becomes due.",
+        "Your ₹1 intro period is active for the first 21 days. We will inform you before ₹299/month or ₹2,988/year becomes due.",
       );
       return;
     }
     if (!subscription.gateway_configured) {
       message(
-        "Stoqenta has one feature plan: 21 days free, then ₹299/month or ₹2,988/year, with a 7-day payment notice period. Razorpay setup is pending.",
+        "Stoqenta has one feature plan: ₹1 for the first 21 days, then ₹299/month or ₹2,988/year, with a 7-day payment notice period. Razorpay setup is pending.",
       );
       return;
     }

@@ -398,7 +398,7 @@ export default function App() {
           <Text style={s.back}>← Back</Text>
         </Pressable>
         <Text style={s.kicker}>
-          {screen === "register" ? "21-day FREE TRIAL" : "WELCOME BACK"}
+          {screen === "register" ? "₹1 / 21-DAY INTRO" : "WELCOME BACK"}
         </Text>
         <Text style={s.formTitle}>
           {screen === "register"
@@ -670,7 +670,7 @@ function RegistrationSuccess({
           <View style={s.trialBadge}>
             <Text style={s.trialDot}>●</Text>
             <Text style={s.trialText}>
-              21 days free · then ₹299/month · 7-day notice
+              ₹1 for 21 days · then ₹299/month · 7-day notice
             </Text>
           </View>
           <Button text="Continue to login" onPress={onContinue} />
@@ -924,7 +924,7 @@ function WorkspaceSetup({
           }
         />
         <Text style={setupUi.note}>
-          Your 21-day free trial starts when the business is created.
+          Your ₹1 / 21-day intro starts when the business is created.
         </Text>
         <Pressable onPress={onLogout}>
           <Text style={s.logout}>Use a different login</Text>
@@ -1053,15 +1053,15 @@ function Dashboard({
     if (!org || !subscription) return;
     if (subscription.status === "trialing") {
       Alert.alert(
-        "Your trial is completely free",
-        `No payment is needed now. You have ${subscription.trial_days_remaining} free day(s) remaining. We will inform you before ₹299/month or ₹2,988/year becomes due.`,
+        "Your ₹1 intro period is active",
+        `You have ${subscription.trial_days_remaining} intro day(s) remaining. We will inform you before ₹299/month or ₹2,988/year becomes due.`,
       );
       return;
     }
     if (!subscription.gateway_configured) {
       Alert.alert(
         "Razorpay setup pending",
-        "Stoqenta has one feature plan: 21 days free, then ₹299/month or ₹2,988/year, with a 7-day payment notice period. Secure checkout will be enabled after Razorpay credentials are configured.",
+        "Stoqenta has one feature plan: ₹1 for the first 21 days, then ₹299/month or ₹2,988/year, with a 7-day payment notice period. Secure checkout will be enabled after Razorpay credentials are configured.",
       );
       return;
     }
@@ -1588,7 +1588,7 @@ function Dashboard({
                       ? "PAYMENT NOTICE"
                       : subscription.status === "payment_required"
                         ? "PAYMENT REQUIRED"
-                        : "21-day FREE TRIAL"}
+                        : "₹1 / 21-DAY INTRO"}
                 </Text>
                 <Text style={billingUi.title}>
                   {subscription.status === "active"
@@ -1597,7 +1597,7 @@ function Dashboard({
                       ? `${subscription.grace_days_remaining} days to complete payment`
                       : subscription.status === "payment_required"
                         ? "Inventory updates are paused"
-                        : `${subscription.trial_days_remaining} days free remaining`}
+                        : `${subscription.trial_days_remaining} intro day(s) remaining`}
                 </Text>
                 <Text style={billingUi.text}>
                   {subscription.notice ||
@@ -1619,7 +1619,7 @@ function Dashboard({
             >
               <Text style={billingUi.buttonText}>
                 {subscription.status === "trialing"
-                  ? `No payment needed · ${subscription.trial_days_remaining} free days left`
+                  ? `₹1 intro active · ${subscription.trial_days_remaining} day(s) left`
                   : billingBusy
                   ? "Opening…"
                   : subscription.gateway_configured
@@ -1630,7 +1630,7 @@ function Dashboard({
               </Text>
             </Pressable>
             <Text style={billingUi.note}>
-              One feature plan · 21 days free · ₹299/month or ₹2,988/year · 7-day payment notice
+              One feature plan · ₹1 for 21 days · ₹299/month or ₹2,988/year · 7-day payment notice
             </Text>
           </View>
         )}
