@@ -108,14 +108,14 @@ final class Rest_Controller
         return new WP_REST_Response(array(
             'checked_at' => gmdate('c'),
             'android' => array(
-                'version' => '0.5.5',
-                'build' => 19,
+                'version' => '0.5.6',
+                'build' => 20,
                 'available' => true,
                 'required' => false,
-                'url' => plugins_url('downloads/Stoqenta-Android-0.5.5-global-arm64.apk', STOQENTA_PLUGIN_FILE),
-                'notes' => 'Enables ₹1 intro checkout through Razorpay and keeps the 21-day intro workflow clear.',
+                'url' => plugins_url('downloads/Stoqenta-Android-0.5.6-global-arm64.apk', STOQENTA_PLUGIN_FILE),
+                'notes' => 'Improves button visibility, responsive spacing, and text wrapping across small screens.',
             ),
-            'ios' => array('version' => '0.5.5', 'build' => 19, 'available' => false, 'required' => false, 'url' => '', 'notes' => 'App Store/TestFlight release pending Apple signing.'),
+            'ios' => array('version' => '0.5.6', 'build' => 20, 'available' => false, 'required' => false, 'url' => '', 'notes' => 'App Store/TestFlight release pending Apple signing.'),
             'windows' => array(
                 'version' => '0.4.2',
                 'build' => 5,

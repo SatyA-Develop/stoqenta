@@ -1613,7 +1613,7 @@ function Dashboard({
               onPress={openBilling}
               disabled={billingBusy}
             >
-              <Text style={billingUi.buttonText}>
+              <Text style={[billingUi.buttonText, billingBusy && billingUi.buttonTextDisabled]}>
                 {subscription.status === "trialing"
                   ? subscription.intro_payment_paid
                     ? `₹1 paid · ${subscription.trial_days_remaining} intro day(s) left`
@@ -2738,13 +2738,16 @@ const billingUi = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: "#2563EB",
     marginTop: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   buttonDisabled: {
     backgroundColor: "#DBEAFE",
     borderWidth: 1,
     borderColor: "#93C5FD",
   },
-  buttonText: { fontSize: 12, color: "#fff", fontWeight: "900" },
+  buttonText: { fontSize: 12, color: "#fff", fontWeight: "900", textAlign: "center", lineHeight: 16 },
+  buttonTextDisabled: { color: "#0F3B8F", fontWeight: "900" },
   note: { fontSize: 9, color: "#8FA8CD", textAlign: "center", marginTop: 9 },
 });
 const actionUi = StyleSheet.create({
@@ -3389,12 +3392,13 @@ const s = StyleSheet.create({
     justifyContent: "center",
     marginTop: 18,
     paddingHorizontal: 20,
+    paddingVertical: 12,
     shadowColor: "#2563EB",
     shadowOpacity: 0.22,
     shadowRadius: 16,
     elevation: 5,
   },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "800" },
+  buttonText: { color: "#fff", fontSize: 16, lineHeight: 21, fontWeight: "800", textAlign: "center" },
   buttonDisabled: {
     backgroundColor: "#DBEAFE",
     borderWidth: 1,
