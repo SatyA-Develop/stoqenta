@@ -13,6 +13,7 @@ final class Marketing_Site
         add_shortcode('stoqenta_login', array($this, 'login_page'));
         add_shortcode('stoqenta_content_page', array($this, 'content_page'));
         add_action('wp_enqueue_scripts', array($this, 'assets'));
+        add_action('template_redirect', array($this, 'google_site_verification'), 0);
         add_filter('show_admin_bar', array($this, 'hide_admin_bar_on_site'));
         add_filter('template_include', array($this, 'marketing_template'), 99);
         add_filter('pre_get_document_title', array($this, 'document_title'), 99);
@@ -76,6 +77,21 @@ final class Marketing_Site
     {
         $sitemap = 'Sitemap: ' . home_url('/wp-sitemap.xml');
         return str_contains($output, $sitemap) ? $output : rtrim($output) . "\n\n" . $sitemap . "\n";
+    }
+
+    public function google_site_verification(): void
+    {
+        $path = isset($_SERVER['REQUEST_URI']) ? (string) wp_unslash($_SERVER['REQUEST_URI']) : '';
+        $path = (string) parse_url($path, PHP_URL_PATH);
+
+        if ($path !== '/google8791cf6bbe992852.html') {
+            return;
+        }
+
+        status_header(200);
+        header('Content-Type: text/html; charset=UTF-8');
+        echo 'google-site-verification: google8791cf6bbe992852.html';
+        exit;
     }
 
     private function current_seo(): array
