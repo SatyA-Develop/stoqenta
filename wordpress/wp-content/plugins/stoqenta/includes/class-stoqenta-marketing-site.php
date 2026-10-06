@@ -16,6 +16,8 @@ final class Marketing_Site
         add_filter('show_admin_bar', array($this, 'hide_admin_bar_on_site'));
         add_filter('template_include', array($this, 'marketing_template'), 99);
         add_filter('pre_get_document_title', array($this, 'document_title'), 99);
+        add_action('wp_head', array($this, 'seo_head'), 1);
+        add_filter('robots_txt', array($this, 'robots_txt'), 10, 2);
     }
 
     public function marketing_template(string $template): string
@@ -30,7 +32,274 @@ final class Marketing_Site
 
     public function document_title(string $title): string
     {
-        return is_front_page() ? 'Stoqenta — Know what your store needs next.' : $title;
+        $seo = $this->current_seo();
+        return $seo['title'] ?? $title;
+    }
+
+    public function seo_head(): void
+    {
+        $seo = $this->current_seo();
+        if (empty($seo)) {
+            return;
+        }
+
+        $canonical = $this->canonical_url();
+        $image = plugins_url('assets/stoqenta-icon.png', STOQENTA_PLUGIN_FILE);
+        $title = (string) $seo['title'];
+        $description = (string) $seo['description'];
+
+        echo "\n<!-- Stoqenta SEO + AEO -->\n";
+        printf("<meta name=\"description\" content=\"%s\">\n", esc_attr($description));
+        printf("<meta name=\"robots\" content=\"%s\">\n", esc_attr('index, follow, max-image-preview:large'));
+        printf("<link rel=\"canonical\" href=\"%s\">\n", esc_url($canonical));
+        printf("<meta property=\"og:type\" content=\"%s\">\n", is_front_page() ? 'website' : 'article');
+        printf("<meta property=\"og:site_name\" content=\"%s\">\n", esc_attr('Stoqenta'));
+        printf("<meta property=\"og:title\" content=\"%s\">\n", esc_attr($title));
+        printf("<meta property=\"og:description\" content=\"%s\">\n", esc_attr($description));
+        printf("<meta property=\"og:url\" content=\"%s\">\n", esc_url($canonical));
+        printf("<meta property=\"og:image\" content=\"%s\">\n", esc_url($image));
+        printf("<meta name=\"twitter:card\" content=\"%s\">\n", esc_attr('summary_large_image'));
+        printf("<meta name=\"twitter:title\" content=\"%s\">\n", esc_attr($title));
+        printf("<meta name=\"twitter:description\" content=\"%s\">\n", esc_attr($description));
+        printf("<meta name=\"twitter:image\" content=\"%s\">\n", esc_url($image));
+
+        foreach ($this->schema_graph($title, $description, $canonical, $image) as $schema) {
+            $json = wp_json_encode($schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            if (is_string($json)) {
+                printf("<script type=\"application/ld+json\">%s</script>\n", $json);
+            }
+        }
+        echo "<!-- /Stoqenta SEO + AEO -->\n";
+    }
+
+    public function robots_txt(string $output, bool $public): string
+    {
+        $sitemap = 'Sitemap: ' . home_url('/wp-sitemap.xml');
+        return str_contains($output, $sitemap) ? $output : rtrim($output) . "\n\n" . $sitemap . "\n";
+    }
+
+    private function current_seo(): array
+    {
+        if (is_front_page()) {
+            return $this->seo_pages()['home'];
+        }
+
+        $slug = $this->current_slug();
+        $pages = $this->seo_pages();
+        return $slug !== '' && isset($pages[$slug]) ? $pages[$slug] : array();
+    }
+
+    private function current_slug(): string
+    {
+        $object = get_queried_object();
+        return isset($object->post_name) ? (string) $object->post_name : '';
+    }
+
+    private function canonical_url(): string
+    {
+        if (is_front_page()) {
+            return home_url('/');
+        }
+
+        $link = get_permalink();
+        return is_string($link) ? $link : home_url('/');
+    }
+
+    private function seo_pages(): array
+    {
+        return array(
+            'home' => array(
+                'title' => 'Stoqenta — Inventory Management Software for Retail Stores',
+                'description' => 'Stoqenta helps retail stores manage stock with barcode scanning, stock in, sell workflows, udhari, supplier records, smart notices, web, Android and Windows access.',
+            ),
+            'register' => array(
+                'title' => 'Create your Stoqenta account — ₹1 for 21 days',
+                'description' => 'Register your business, create your first store and start using Stoqenta inventory management for ₹1 during the first 21 days.',
+            ),
+            'login' => array(
+                'title' => 'Stoqenta Login — Web Inventory App',
+                'description' => 'Log in to Stoqenta to manage store inventory, scan products, review stock movement, check subscription status and continue Razorpay checkout.',
+            ),
+            'about' => array(
+                'title' => 'About Stoqenta — Inventory Intelligence for Shops',
+                'description' => 'Learn Stoqenta’s mission to make inventory, stock decisions and daily retail operations simpler for Indian business owners.',
+            ),
+            'features' => array(
+                'title' => 'Stoqenta Features — Barcode, Stock, Udhari and Reports',
+                'description' => 'Explore Stoqenta features including barcode scanning, stock in, sell, udhari, supplier management, multilingual UI, reports and offline-ready mobile work.',
+            ),
+            'industries' => array(
+                'title' => 'Stoqenta for Retail Industries — Pharmacy, Grocery, Apparel and More',
+                'description' => 'See how Stoqenta supports store categories such as grocery, pharmacy, apparel, electronics and local retail with flexible inventory workflows.',
+            ),
+            'pricing' => array(
+                'title' => 'Stoqenta Pricing — ₹1 Trial, ₹299 Monthly or ₹2,988 Yearly',
+                'description' => 'Start Stoqenta for ₹1 during the first 21 days, then choose ₹299 monthly or ₹2,988 yearly billing through secure Razorpay checkout.',
+            ),
+            'faq' => array(
+                'title' => 'Stoqenta FAQ — Inventory App Questions Answered',
+                'description' => 'Answers about Stoqenta registration, barcode scanners, offline use, data storage, payment, udhari and supported devices.',
+            ),
+            'contact' => array(
+                'title' => 'Contact Stoqenta — Product, Support and Privacy Help',
+                'description' => 'Contact Stoqenta for product questions, support, privacy requests, account help and early access enquiries.',
+            ),
+            'privacy-policy' => array(
+                'title' => 'Stoqenta Privacy Policy — Data Storage and Account Privacy',
+                'description' => 'Read how Stoqenta handles business account data, products, stock movements, device data, payment-provider records and privacy requests.',
+            ),
+            'terms' => array(
+                'title' => 'Stoqenta Terms and Conditions',
+                'description' => 'Read the Stoqenta terms covering account use, subscription access, inventory accuracy, acceptable use, payment and service limitations.',
+            ),
+            'refund-cancellation' => array(
+                'title' => 'Stoqenta Refund and Cancellation Policy',
+                'description' => 'Understand Stoqenta’s ₹1 intro access, monthly and yearly subscription cancellation, refund review process and payment notice period.',
+            ),
+            'shipping-delivery' => array(
+                'title' => 'Stoqenta Shipping and Delivery Policy — Digital Software Access',
+                'description' => 'Stoqenta is delivered digitally through website login and app downloads. Learn delivery timelines for account access and software downloads.',
+            ),
+            'account-data' => array(
+                'title' => 'Stoqenta Account and Data Information',
+                'description' => 'Learn where Stoqenta stores business data, how account data is separated, and how export, correction and closure requests are handled.',
+            ),
+        );
+    }
+
+    private function schema_graph(string $title, string $description, string $canonical, string $image): array
+    {
+        $site = home_url('/');
+        $schemas = array(
+            array(
+                '@context' => 'https://schema.org',
+                '@type' => 'Organization',
+                '@id' => $site . '#organization',
+                'name' => 'Stoqenta',
+                'url' => $site,
+                'logo' => plugins_url('assets/stoqenta-logo.png', STOQENTA_PLUGIN_FILE),
+                'contactPoint' => array(
+                    array(
+                        '@type' => 'ContactPoint',
+                        'contactType' => 'customer support',
+                        'email' => 'support@stoqenta.com',
+                        'availableLanguage' => array('English', 'Hindi', 'Odia', 'Telugu', 'Bengali'),
+                    ),
+                ),
+            ),
+            array(
+                '@context' => 'https://schema.org',
+                '@type' => 'WebSite',
+                '@id' => $site . '#website',
+                'name' => 'Stoqenta',
+                'url' => $site,
+                'publisher' => array('@id' => $site . '#organization'),
+                'inLanguage' => 'en-IN',
+            ),
+            array(
+                '@context' => 'https://schema.org',
+                '@type' => 'SoftwareApplication',
+                '@id' => $site . '#software',
+                'name' => 'Stoqenta',
+                'description' => $description,
+                'url' => $site,
+                'image' => $image,
+                'applicationCategory' => 'BusinessApplication',
+                'operatingSystem' => 'Web, Android, Windows',
+                'offers' => array(
+                    array(
+                        '@type' => 'Offer',
+                        'name' => 'Stoqenta monthly subscription',
+                        'price' => '299',
+                        'priceCurrency' => 'INR',
+                        'description' => '₹1 for the first 21 days, then ₹299 per month.',
+                        'availability' => 'https://schema.org/InStock',
+                    ),
+                    array(
+                        '@type' => 'Offer',
+                        'name' => 'Stoqenta yearly subscription',
+                        'price' => '2988',
+                        'priceCurrency' => 'INR',
+                        'description' => '₹1 for the first 21 days, then ₹2,988 per year.',
+                        'availability' => 'https://schema.org/InStock',
+                    ),
+                ),
+            ),
+            array(
+                '@context' => 'https://schema.org',
+                '@type' => 'WebPage',
+                '@id' => $canonical . '#webpage',
+                'url' => $canonical,
+                'name' => $title,
+                'description' => $description,
+                'isPartOf' => array('@id' => $site . '#website'),
+                'about' => array('@id' => $site . '#software'),
+                'primaryImageOfPage' => array('@type' => 'ImageObject', 'url' => $image),
+                'inLanguage' => 'en-IN',
+            ),
+        );
+
+        if (is_front_page() || is_page('faq')) {
+            $schemas[] = $this->faq_schema();
+        }
+
+        if (! is_front_page()) {
+            $schemas[] = $this->breadcrumb_schema($title, $canonical);
+        }
+
+        return $schemas;
+    }
+
+    private function faq_schema(): array
+    {
+        $questions = array(
+            'Can I register and use Stoqenta without assistance?' => 'Yes. Website and Android registration create the owner account, business, first store and ₹1 intro access without manual WordPress admin work.',
+            'Can I buy Stoqenta from the website?' => 'Yes. Start for ₹1 during the first 21 days. After the intro period, choose monthly or yearly billing and complete secure Razorpay checkout from the logged-in billing card.',
+            'Will a barcode scanner work with Stoqenta?' => 'Yes. Standard USB, Bluetooth and USB-OTG scanners using HID keyboard mode work alongside Android phone-camera barcode scanning.',
+            'What happens if the internet stops?' => 'Supported Android stock movements can continue locally and synchronize when connectivity returns, with pending and synced states shown in the app.',
+            'Where is my store data stored?' => 'Business accounts, products, barcodes, stock movements, udhari records and subscription status are stored in the Stoqenta WordPress/MySQL database on the stoqenta.com hosting server.',
+            'How is payment handled?' => 'Razorpay handles subscription checkout. Stoqenta stores subscription status and identifiers needed for access, but does not store card details.',
+        );
+
+        $entities = array();
+        foreach ($questions as $question => $answer) {
+            $entities[] = array(
+                '@type' => 'Question',
+                'name' => $question,
+                'acceptedAnswer' => array(
+                    '@type' => 'Answer',
+                    'text' => $answer,
+                ),
+            );
+        }
+
+        return array(
+            '@context' => 'https://schema.org',
+            '@type' => 'FAQPage',
+            'mainEntity' => $entities,
+        );
+    }
+
+    private function breadcrumb_schema(string $title, string $canonical): array
+    {
+        return array(
+            '@context' => 'https://schema.org',
+            '@type' => 'BreadcrumbList',
+            'itemListElement' => array(
+                array(
+                    '@type' => 'ListItem',
+                    'position' => 1,
+                    'name' => 'Home',
+                    'item' => home_url('/'),
+                ),
+                array(
+                    '@type' => 'ListItem',
+                    'position' => 2,
+                    'name' => $title,
+                    'item' => $canonical,
+                ),
+            ),
+        );
     }
 
     public function assets(): void
