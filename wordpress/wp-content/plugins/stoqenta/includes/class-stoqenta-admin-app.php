@@ -141,6 +141,8 @@ final class Admin_App
                             <label>Barcode<input name="barcode" placeholder="Scan or type"></label>
                             <label>Unit<input name="unit" value="unit"></label>
                             <label>Minimum stock<input name="minimum_stock" type="number" min="0" step="0.0001" value="5"></label>
+                            <label>Purchase price<input name="purchase_price" type="number" min="0" step="0.01" placeholder="Cost price"></label>
+                            <label>Selling price<input name="selling_price" type="number" min="0" step="0.01" placeholder="Sale price"></label>
                             <button class="stq-button" type="submit">Add product</button>
                         </form>
                     </article>
@@ -164,6 +166,44 @@ final class Admin_App
                     <div class="stq-section-heading"><div><span class="stq-card-kicker">STOQENTA INTELLIGENCE</span><h2>AI inventory advisor</h2><p>Actionable notices calculated from sales velocity and current stock.</p></div><button id="stq-enable-notices" class="stq-button stq-secondary" type="button">Enable desktop notices</button></div>
                     <div id="stq-ai-summary" class="stq-ai-summary"></div>
                     <div id="stq-ai-notices" class="stq-ai-notices"><p class="stq-ai-empty">Record Stock Out transactions to unlock selling insights.</p></div>
+                </section>
+                <section class="stq-grid stq-business-tools" data-tour="tools">
+                    <article class="stq-card stq-action-card">
+                        <span class="stq-card-kicker">UDHARI BOOK</span><h2>Customer credit</h2><p>Record who owes money and keep payment follow-up clear.</p>
+                        <form id="stq-udhari-form" class="stq-stack">
+                            <label>Customer name<input name="customer_name" required placeholder="Customer name"></label>
+                            <label>Phone<input name="customer_phone" placeholder="WhatsApp / mobile number"></label>
+                            <label>Type<select name="entry_type"><option value="credit">Credit given</option><option value="payment">Payment received</option></select></label>
+                            <label>Amount<input name="amount" type="number" min="0.01" step="0.01" required></label>
+                            <label>Due date<input name="due_date" type="date"></label>
+                            <label>Note<input name="note" placeholder="Bill, item, or reminder note"></label>
+                            <button class="stq-button" type="submit">Save udhari</button>
+                        </form>
+                    </article>
+                    <article class="stq-card stq-action-card">
+                        <span class="stq-card-kicker">PURCHASES</span><h2>Supplier purchase</h2><p>Track suppliers, bills, paid amount, and unpaid balance.</p>
+                        <form id="stq-supplier-form" class="stq-stack">
+                            <label>Supplier name<input name="name" required placeholder="Supplier name"></label>
+                            <label>Phone<input name="phone" placeholder="Supplier phone"></label>
+                            <label>GSTIN<input name="gstin" placeholder="Optional GSTIN"></label>
+                            <button class="stq-button stq-secondary" type="submit">Add supplier</button>
+                        </form>
+                        <form id="stq-purchase-form" class="stq-stack">
+                            <label>Supplier<select name="supplier_id" id="stq-purchase-supplier"></select></label>
+                            <label>Bill number<input name="bill_number" placeholder="Bill / invoice number"></label>
+                            <label>Total amount<input name="amount" type="number" min="0.01" step="0.01" required></label>
+                            <label>Paid amount<input name="paid_amount" type="number" min="0" step="0.01" value="0"></label>
+                            <label>Purchase date<input name="purchase_date" type="date"></label>
+                            <label>Due date<input name="due_date" type="date"></label>
+                            <button class="stq-button" type="submit">Save purchase</button>
+                        </form>
+                    </article>
+                </section>
+                <section class="stq-card" data-tour="reports">
+                    <div class="stq-section-heading"><div><span class="stq-card-kicker">REPORTS & SYNC</span><h2>Exports and offline status</h2><p>Download records and see what is pending sync.</p></div><span id="stq-sync-status" class="stq-sync-pill">● Synced</span></div>
+                    <div class="stq-report-actions"><button class="stq-button stq-secondary" data-export="products" type="button">Export products CSV</button><button class="stq-button stq-secondary" data-export="movements" type="button">Export movement CSV</button><button class="stq-button stq-secondary" data-export="udhari" type="button">Export udhari CSV</button><button class="stq-button stq-secondary" data-export="purchases" type="button">Export purchases CSV</button></div>
+                    <div class="stq-language-row"><label>Language<select id="stq-language"><option value="en">English</option><option value="hi">Hindi</option><option value="or">Odia</option><option value="te">Telugu</option><option value="bn">Bengali</option></select></label><small>Language scaffold is ready; full human-reviewed translations are the remaining step.</small></div>
+                    <div class="stq-table-wrap"><table><thead><tr><th>Udhari / Purchase</th><th>Person</th><th>Amount</th><th>Status</th></tr></thead><tbody id="stq-business-ledger"></tbody></table></div>
                 </section>
                 <section class="stq-card stq-inventory-card" data-tour="inventory">
                     <div class="stq-section-heading"><div><span class="stq-card-kicker">LIVE BALANCES</span><h2>Current inventory</h2></div><span class="stq-sync-pill">● Synced</span></div>

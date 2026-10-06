@@ -6,7 +6,7 @@ namespace Stoqenta\Core;
 
 final class Database
 {
-    public const SCHEMA_VERSION = '2026091002';
+    public const SCHEMA_VERSION = '2026091003';
 
     /** @return array<string,string> */
     public static function tables(): array
@@ -34,6 +34,10 @@ final class Database
             'product_category_data'  => $base . 'product_category_data',
             'inventory'              => $base . 'inventory',
             'stock_movements'        => $base . 'stock_movements',
+            'customers'              => $base . 'customers',
+            'udhari_entries'         => $base . 'udhari_entries',
+            'suppliers'              => $base . 'suppliers',
+            'purchases'              => $base . 'purchases',
             'idempotency_keys'       => $base . 'idempotency_keys',
             'auth_sessions'          => $base . 'auth_sessions',
             'schema_migrations'      => $base . 'schema_migrations',
@@ -322,6 +326,73 @@ final class Database
                 KEY store_product_date (organization_id,store_id,product_id,movement_date),
                 KEY organization_created (organization_id,created_at),
                 KEY reference_lookup (organization_id,reference_type,reference_id)
+            ) $charset;",
+            "CREATE TABLE {$t['customers']} (
+                id bigint unsigned NOT NULL AUTO_INCREMENT,
+                organization_id bigint unsigned NOT NULL,
+                store_id bigint unsigned NULL,
+                name varchar(190) NOT NULL,
+                phone varchar(40) NULL,
+                notes text NULL,
+                status varchar(32) NOT NULL DEFAULT 'active',
+                created_by bigint unsigned NOT NULL,
+                created_at datetime NOT NULL,
+                updated_at datetime NOT NULL,
+                PRIMARY KEY  (id),
+                KEY organization_store (organization_id,store_id),
+                KEY organization_phone (organization_id,phone),
+                KEY organization_status_name (organization_id,status,name)
+            ) $charset;",
+            "CREATE TABLE {$t['udhari_entries']} (
+                id bigint unsigned NOT NULL AUTO_INCREMENT,
+                organization_id bigint unsigned NOT NULL,
+                store_id bigint unsigned NOT NULL,
+                customer_id bigint unsigned NOT NULL,
+                entry_type varchar(32) NOT NULL DEFAULT 'credit',
+                amount decimal(19,4) NOT NULL DEFAULT 0,
+                note text NULL,
+                due_date date NULL,
+                status varchar(32) NOT NULL DEFAULT 'open',
+                created_by bigint unsigned NOT NULL,
+                created_at datetime NOT NULL,
+                updated_at datetime NOT NULL,
+                PRIMARY KEY  (id),
+                KEY organization_store_created (organization_id,store_id,created_at),
+                KEY customer_status (customer_id,status)
+            ) $charset;",
+            "CREATE TABLE {$t['suppliers']} (
+                id bigint unsigned NOT NULL AUTO_INCREMENT,
+                organization_id bigint unsigned NOT NULL,
+                name varchar(190) NOT NULL,
+                phone varchar(40) NULL,
+                gstin varchar(32) NULL,
+                notes text NULL,
+                status varchar(32) NOT NULL DEFAULT 'active',
+                created_by bigint unsigned NOT NULL,
+                created_at datetime NOT NULL,
+                updated_at datetime NOT NULL,
+                PRIMARY KEY  (id),
+                KEY organization_status_name (organization_id,status,name),
+                KEY organization_phone (organization_id,phone)
+            ) $charset;",
+            "CREATE TABLE {$t['purchases']} (
+                id bigint unsigned NOT NULL AUTO_INCREMENT,
+                organization_id bigint unsigned NOT NULL,
+                store_id bigint unsigned NOT NULL,
+                supplier_id bigint unsigned NULL,
+                bill_number varchar(120) NULL,
+                amount decimal(19,4) NOT NULL DEFAULT 0,
+                paid_amount decimal(19,4) NOT NULL DEFAULT 0,
+                purchase_date date NOT NULL,
+                due_date date NULL,
+                note text NULL,
+                status varchar(32) NOT NULL DEFAULT 'unpaid',
+                created_by bigint unsigned NOT NULL,
+                created_at datetime NOT NULL,
+                updated_at datetime NOT NULL,
+                PRIMARY KEY  (id),
+                KEY organization_store_date (organization_id,store_id,purchase_date),
+                KEY supplier_status (supplier_id,status)
             ) $charset;",
             "CREATE TABLE {$t['idempotency_keys']} (
                 id bigint unsigned NOT NULL AUTO_INCREMENT,

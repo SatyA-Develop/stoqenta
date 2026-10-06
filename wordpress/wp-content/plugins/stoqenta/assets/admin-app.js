@@ -5,6 +5,10 @@
   let products = [],
     balances = [],
     movements = [],
+    customers = [],
+    suppliers = [],
+    udhari = [],
+    purchases = [],
     subscription = null;
   const api = async (path, options = {}) => {
     const response = await fetch(cfg.apiBase + path, {
@@ -135,16 +139,24 @@
     const org = $("#stq-organization").value,
       store = $("#stq-store").value;
     if (!org || !store) return;
-    const [p, b, m] = await Promise.all([
+    const [p, b, m, c, s, u, pur] = await Promise.all([
       api(`organizations/${org}/products?per_page=100`),
       api(`organizations/${org}/inventory?store_id=${store}`),
       api(
         `organizations/${org}/stock-movements?store_id=${store}&per_page=100`,
       ),
+      api(`organizations/${org}/customers`),
+      api(`organizations/${org}/suppliers`),
+      api(`organizations/${org}/udhari?store_id=${store}`),
+      api(`organizations/${org}/purchases?store_id=${store}`),
     ]);
     products = p.items;
     balances = b.items;
     movements = m.items;
+    customers = c.items;
+    suppliers = s.items;
+    udhari = u.items;
+    purchases = pur.items;
     render();
   }
   function render() {
@@ -181,7 +193,36 @@
         })
         .join("") ||
       '<tr><td colspan="5">No products yet. Add your first product above.</td></tr>';
+    renderBusinessTools();
     renderIntelligence(byId);
+  }
+  function renderBusinessTools() {
+    $("#stq-purchase-supplier").innerHTML =
+      '<option value="">No supplier selected</option>' +
+      suppliers.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}${s.phone ? " · " + escapeHtml(s.phone) : ""}</option>`).join("");
+    const outstanding = new Map();
+    udhari.forEach((e) => {
+      const key = String(e.customer_id), amount = Number(e.amount || 0);
+      outstanding.set(key, (outstanding.get(key) || 0) + (e.entry_type === "payment" ? -amount : amount));
+    });
+    const rows = [
+      ...udhari.slice(0, 8).map((e) => ({
+        type: e.entry_type === "payment" ? "Udhari payment" : "Udhari credit",
+        person: e.customer_name || "Customer",
+        amount: `${e.entry_type === "payment" ? "−" : "+"}₹${Number(e.amount || 0).toFixed(2)}`,
+        status: `Balance ₹${Number(outstanding.get(String(e.customer_id)) || 0).toFixed(2)}`,
+      })),
+      ...purchases.slice(0, 8).map((p) => ({
+        type: "Supplier purchase",
+        person: p.supplier_name || "Supplier",
+        amount: `₹${Number(p.amount || 0).toFixed(2)}`,
+        status: `${p.status} · due ₹${Math.max(0, Number(p.amount || 0) - Number(p.paid_amount || 0)).toFixed(2)}`,
+      })),
+    ];
+    $("#stq-business-ledger").innerHTML = rows
+      .map((r) => `<tr><td>${escapeHtml(r.type)}</td><td>${escapeHtml(r.person)}</td><td>${escapeHtml(r.amount)}</td><td>${escapeHtml(r.status)}</td></tr>`)
+      .join("") || '<tr><td colspan="4">No udhari or supplier purchases yet.</td></tr>';
+    $("#stq-sync-status").textContent = navigator.onLine ? "● Synced" : "● Offline — changes wait";
   }
   function renderIntelligence(byId) {
     const sold = new Map();
@@ -386,6 +427,10 @@
     try {
       const data = formObject(e.target);
       data.minimum_stock = Number(data.minimum_stock);
+      if (data.purchase_price === "") delete data.purchase_price;
+      else data.purchase_price = Number(data.purchase_price);
+      if (data.selling_price === "") delete data.selling_price;
+      else data.selling_price = Number(data.selling_price);
       await api(`organizations/${$("#stq-organization").value}/products`, {
         method: "POST",
         body: JSON.stringify(data),
@@ -423,6 +468,59 @@
     } finally {
       button.disabled = false;
     }
+  });
+  $("#stq-udhari-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = e.submitter;
+    button.disabled = true;
+    try {
+      const data = formObject(e.target);
+      data.store_id = Number($("#stq-store").value);
+      data.amount = Number(data.amount);
+      await api(`organizations/${$("#stq-organization").value}/udhari`, { method: "POST", body: JSON.stringify(data) });
+      e.target.reset();
+      message("Udhari entry saved.");
+      await refresh();
+    } catch (err) { message(err.message, true); } finally { button.disabled = false; }
+  });
+  $("#stq-supplier-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = e.submitter;
+    button.disabled = true;
+    try {
+      await api(`organizations/${$("#stq-organization").value}/suppliers`, { method: "POST", body: JSON.stringify(formObject(e.target)) });
+      e.target.reset();
+      message("Supplier saved.");
+      await refresh();
+    } catch (err) { message(err.message, true); } finally { button.disabled = false; }
+  });
+  $("#stq-purchase-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = e.submitter;
+    button.disabled = true;
+    try {
+      const data = formObject(e.target);
+      data.store_id = Number($("#stq-store").value);
+      data.supplier_id = Number(data.supplier_id || 0);
+      data.amount = Number(data.amount);
+      data.paid_amount = Number(data.paid_amount || 0);
+      await api(`organizations/${$("#stq-organization").value}/purchases`, { method: "POST", body: JSON.stringify(data) });
+      e.target.reset();
+      message("Purchase saved.");
+      await refresh();
+    } catch (err) { message(err.message, true); } finally { button.disabled = false; }
+  });
+  document.querySelectorAll("[data-export]").forEach((button) => button.addEventListener("click", async () => {
+    try {
+      const kind = button.dataset.export, data = await api(`organizations/${$("#stq-organization").value}/exports/${kind}?store_id=${$("#stq-store").value}`),
+        blob = new Blob([data.content], { type: "text/csv;charset=utf-8" }),
+        url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = data.filename; a.click(); URL.revokeObjectURL(url);
+    } catch (err) { message(err.message, true); }
+  }));
+  $("#stq-language").addEventListener("change", (e) => {
+    localStorage.setItem("stoqenta_language", e.target.value);
+    message("Language preference saved. Full translations will use this setting.");
   });
   $("#stq-billing-button").addEventListener("click", openBilling);
   const tourSteps = [

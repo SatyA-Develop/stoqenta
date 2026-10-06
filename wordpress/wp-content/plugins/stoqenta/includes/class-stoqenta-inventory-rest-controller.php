@@ -69,6 +69,27 @@ final class Inventory_REST_Controller
             ),
             'args' => array('organization_id' => array('sanitize_callback' => 'absint')),
         ));
+        foreach (array('customers','udhari','suppliers','purchases') as $resource) {
+            register_rest_route(self::NAMESPACE, '/organizations/(?P<organization_id>\d+)/' . $resource, array(
+                array(
+                    'methods' => WP_REST_Server::READABLE,
+                    'callback' => array($this, $resource),
+                    'permission_callback' => fn (WP_REST_Request $request): bool => $this->can($request, 'inventory.read'),
+                ),
+                array(
+                    'methods' => WP_REST_Server::CREATABLE,
+                    'callback' => array($this, 'create_' . $resource),
+                    'permission_callback' => fn (WP_REST_Request $request): bool => $this->can($request, 'inventory.manage'),
+                ),
+                'args' => array('organization_id' => array('sanitize_callback' => 'absint')),
+            ));
+        }
+        register_rest_route(self::NAMESPACE, '/organizations/(?P<organization_id>\d+)/exports/(?P<kind>[a-z_-]+)', array(
+            'methods' => WP_REST_Server::READABLE,
+            'callback' => array($this, 'export_csv'),
+            'permission_callback' => fn (WP_REST_Request $request): bool => $this->can($request, 'inventory.read'),
+            'args' => array('organization_id' => array('sanitize_callback' => 'absint'), 'kind' => array('sanitize_callback' => 'sanitize_key')),
+        ));
     }
 
     public function products(WP_REST_Request $request): WP_REST_Response
@@ -168,6 +189,107 @@ final class Inventory_REST_Controller
         } catch (RuntimeException $error) {
             return $this->error($error);
         }
+    }
+
+    public function customers(WP_REST_Request $request): WP_REST_Response { return $this->simple_list($request, 'customers'); }
+    public function suppliers(WP_REST_Request $request): WP_REST_Response { return $this->simple_list($request, 'suppliers'); }
+    public function udhari(WP_REST_Request $request): WP_REST_Response { return $this->entry_list($request, 'udhari_entries'); }
+    public function purchases(WP_REST_Request $request): WP_REST_Response { return $this->entry_list($request, 'purchases'); }
+
+    public function create_customers(WP_REST_Request $request): WP_REST_Response|WP_Error { return $this->create_customer($request); }
+    public function create_suppliers(WP_REST_Request $request): WP_REST_Response|WP_Error { return $this->create_supplier($request); }
+    public function create_udhari(WP_REST_Request $request): WP_REST_Response|WP_Error { return $this->create_udhari_entry($request); }
+    public function create_purchases(WP_REST_Request $request): WP_REST_Response|WP_Error { return $this->create_purchase($request); }
+
+    private function simple_list(WP_REST_Request $request, string $table_key): WP_REST_Response
+    {
+        global $wpdb;
+        $t = Database::tables();
+        $organization_id = absint($request['organization_id']);
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT * FROM {$t[$table_key]} WHERE organization_id=%d AND status='active' ORDER BY name ASC,id DESC LIMIT 200",
+            $organization_id
+        ), ARRAY_A);
+        return new WP_REST_Response(array('items' => $rows ?: array()));
+    }
+
+    private function entry_list(WP_REST_Request $request, string $table_key): WP_REST_Response
+    {
+        global $wpdb;
+        $t = Database::tables();
+        $organization_id = absint($request['organization_id']);
+        $store_id = absint($request->get_param('store_id'));
+        $table = $t[$table_key];
+        if ('udhari_entries' === $table_key) {
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT e.*,c.name AS customer_name,c.phone AS customer_phone FROM $table e LEFT JOIN {$t['customers']} c ON c.id=e.customer_id
+                 WHERE e.organization_id=%d AND (%d=0 OR e.store_id=%d) ORDER BY e.created_at DESC,e.id DESC LIMIT 200",
+                $organization_id, $store_id, $store_id
+            ), ARRAY_A);
+        } else {
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT p.*,s.name AS supplier_name,s.phone AS supplier_phone FROM $table p LEFT JOIN {$t['suppliers']} s ON s.id=p.supplier_id
+                 WHERE p.organization_id=%d AND (%d=0 OR p.store_id=%d) ORDER BY p.purchase_date DESC,p.id DESC LIMIT 200",
+                $organization_id, $store_id, $store_id
+            ), ARRAY_A);
+        }
+        return new WP_REST_Response(array('items' => $rows ?: array()));
+    }
+
+    private function create_customer(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        global $wpdb; $t = Database::tables(); $data = (array) $request->get_json_params(); $now = current_time('mysql', true);
+        $name = sanitize_text_field((string)($data['name'] ?? '')); if ('' === $name) return new WP_Error('stoqenta_customer_name_required','Customer name required.',array('status'=>400));
+        $wpdb->insert($t['customers'], array('organization_id'=>absint($request['organization_id']),'store_id'=>absint($data['store_id'] ?? 0) ?: null,'name'=>$name,'phone'=>sanitize_text_field((string)($data['phone'] ?? '')),'notes'=>sanitize_textarea_field((string)($data['notes'] ?? '')),'status'=>'active','created_by'=>get_current_user_id(),'created_at'=>$now,'updated_at'=>$now));
+        return new WP_REST_Response(array('id'=>(int)$wpdb->insert_id,'name'=>$name),201);
+    }
+
+    private function create_supplier(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        global $wpdb; $t = Database::tables(); $data = (array) $request->get_json_params(); $now = current_time('mysql', true);
+        $name = sanitize_text_field((string)($data['name'] ?? '')); if ('' === $name) return new WP_Error('stoqenta_supplier_name_required','Supplier name required.',array('status'=>400));
+        $wpdb->insert($t['suppliers'], array('organization_id'=>absint($request['organization_id']),'name'=>$name,'phone'=>sanitize_text_field((string)($data['phone'] ?? '')),'gstin'=>sanitize_text_field((string)($data['gstin'] ?? '')),'notes'=>sanitize_textarea_field((string)($data['notes'] ?? '')),'status'=>'active','created_by'=>get_current_user_id(),'created_at'=>$now,'updated_at'=>$now));
+        return new WP_REST_Response(array('id'=>(int)$wpdb->insert_id,'name'=>$name),201);
+    }
+
+    private function create_udhari_entry(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        global $wpdb; $t = Database::tables(); $data = (array) $request->get_json_params(); $now = current_time('mysql', true);
+        $store_id = absint($data['store_id'] ?? 0); if (! $store_id || ! Access::store_belongs_to_organization($store_id, absint($request['organization_id']))) return new WP_Error('stoqenta_store_not_found','Store not found.',array('status'=>404));
+        $amount = (float)($data['amount'] ?? 0); if ($amount <= 0) return new WP_Error('stoqenta_amount_required','Amount required.',array('status'=>400));
+        $customer_id = absint($data['customer_id'] ?? 0);
+        if (! $customer_id && ! empty($data['customer_name'])) {
+            $wpdb->insert($t['customers'], array('organization_id'=>absint($request['organization_id']),'store_id'=>$store_id,'name'=>sanitize_text_field((string)$data['customer_name']),'phone'=>sanitize_text_field((string)($data['customer_phone'] ?? '')),'notes'=>'','status'=>'active','created_by'=>get_current_user_id(),'created_at'=>$now,'updated_at'=>$now));
+            $customer_id = (int) $wpdb->insert_id;
+        }
+        if (! $customer_id) return new WP_Error('stoqenta_customer_required','Customer required.',array('status'=>400));
+        $type = sanitize_key((string)($data['entry_type'] ?? 'credit')); if (! in_array($type, array('credit','payment'), true)) $type = 'credit';
+        $wpdb->insert($t['udhari_entries'], array('organization_id'=>absint($request['organization_id']),'store_id'=>$store_id,'customer_id'=>$customer_id,'entry_type'=>$type,'amount'=>number_format($amount,4,'.',''),'note'=>sanitize_textarea_field((string)($data['note'] ?? '')),'due_date'=>$this->date_or_null($data['due_date'] ?? null),'status'=>'open','created_by'=>get_current_user_id(),'created_at'=>$now,'updated_at'=>$now));
+        return new WP_REST_Response(array('id'=>(int)$wpdb->insert_id,'customer_id'=>$customer_id,'amount'=>$amount),201);
+    }
+
+    private function create_purchase(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        global $wpdb; $t = Database::tables(); $data = (array) $request->get_json_params(); $now = current_time('mysql', true);
+        $store_id = absint($data['store_id'] ?? 0); if (! $store_id || ! Access::store_belongs_to_organization($store_id, absint($request['organization_id']))) return new WP_Error('stoqenta_store_not_found','Store not found.',array('status'=>404));
+        $amount = (float)($data['amount'] ?? 0); $paid = max(0, (float)($data['paid_amount'] ?? 0)); if ($amount <= 0) return new WP_Error('stoqenta_amount_required','Amount required.',array('status'=>400));
+        $wpdb->insert($t['purchases'], array('organization_id'=>absint($request['organization_id']),'store_id'=>$store_id,'supplier_id'=>absint($data['supplier_id'] ?? 0) ?: null,'bill_number'=>sanitize_text_field((string)($data['bill_number'] ?? '')),'amount'=>number_format($amount,4,'.',''),'paid_amount'=>number_format($paid,4,'.',''),'purchase_date'=>$this->date_or_null($data['purchase_date'] ?? null) ?: gmdate('Y-m-d'),'due_date'=>$this->date_or_null($data['due_date'] ?? null),'note'=>sanitize_textarea_field((string)($data['note'] ?? '')),'status'=>$paid >= $amount ? 'paid' : ($paid > 0 ? 'partial' : 'unpaid'),'created_by'=>get_current_user_id(),'created_at'=>$now,'updated_at'=>$now));
+        return new WP_REST_Response(array('id'=>(int)$wpdb->insert_id,'amount'=>$amount,'paid_amount'=>$paid),201);
+    }
+
+    public function export_csv(WP_REST_Request $request): WP_REST_Response
+    {
+        $kind = sanitize_key((string)$request['kind']); $store_id = absint($request->get_param('store_id'));
+        $map = array('products'=>$this->products($request)->get_data()['items'] ?? array(),'movements'=>$this->movements($request)->get_data()['items'] ?? array(),'udhari'=>$this->entry_list($request,'udhari_entries')->get_data()['items'] ?? array(),'purchases'=>$this->entry_list($request,'purchases')->get_data()['items'] ?? array());
+        $items = $map[$kind] ?? array(); $headers = $items ? array_keys((array)$items[0]) : array('empty');
+        $csv = implode(',', $headers) . "\n"; foreach ($items as $row) { $csv .= implode(',', array_map(fn($v) => '"' . str_replace('"','""',(string)$v) . '"', array_values((array)$row))) . "\n"; }
+        return new WP_REST_Response(array('kind'=>$kind,'store_id'=>$store_id,'filename'=>'stoqenta-'.$kind.'-'.gmdate('Ymd').'.csv','content'=>$csv));
+    }
+
+    private function date_or_null(mixed $value): ?string
+    {
+        $value = sanitize_text_field((string)($value ?? ''));
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) ? $value : null;
     }
 
     private function can(WP_REST_Request $request, string $permission): bool
