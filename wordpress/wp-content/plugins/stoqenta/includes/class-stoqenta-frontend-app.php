@@ -31,6 +31,7 @@ final class Frontend_App
         }
         wp_enqueue_style('stoqenta-frontend', plugins_url('assets/frontend-app.css', STOQENTA_PLUGIN_FILE), array(), STOQENTA_VERSION);
         wp_enqueue_style('stoqenta-app', plugins_url('assets/admin-app.css', STOQENTA_PLUGIN_FILE), array('stoqenta-frontend'), STOQENTA_VERSION);
+        wp_enqueue_style('stoqenta-responsive-fixes', plugins_url('assets/responsive-fixes.css', STOQENTA_PLUGIN_FILE), array('stoqenta-app'), STOQENTA_VERSION);
         wp_enqueue_script('stoqenta-app', plugins_url('assets/admin-app.js', STOQENTA_PLUGIN_FILE), array(), STOQENTA_VERSION, true);
         wp_localize_script('stoqenta-app', 'stoqentaLocal', array(
             'apiBase' => esc_url_raw(rest_url('stoqenta/v1/')),

@@ -1,0 +1,142 @@
+/* Stoqenta global responsive and button visibility guard.
+   Loaded last so WordPress theme defaults cannot make buttons unreadable. */
+.stq-site,.stq-site *,.stq-auth-page,.stq-auth-page *,.stq-app,.stq-app *{
+    box-sizing:border-box;
+    max-width:100%;
+    min-width:0!important;
+}
+.stq-site,.stq-auth-page,.stq-app{
+    overflow-x:hidden!important;
+}
+.stq-site-button,
+.stq-site button,
+.stq-auth-page button,
+.stq-auth-page .stq-site-button,
+.stq-app .stq-button,
+.stq-app button.stq-button{
+    display:inline-flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    gap:8px!important;
+    min-height:52px!important;
+    padding:14px 18px!important;
+    border:1px solid transparent!important;
+    border-radius:14px!important;
+    background:#2563eb!important;
+    background-image:linear-gradient(135deg,#2563eb,#6c5ce7)!important;
+    color:#fff!important;
+    font-weight:900!important;
+    line-height:1.22!important;
+    text-align:center!important;
+    text-shadow:0 1px 1px rgba(0,0,0,.18)!important;
+    white-space:normal!important;
+    overflow-wrap:anywhere!important;
+    opacity:1!important;
+    box-shadow:0 14px 30px rgba(37,99,235,.22)!important;
+}
+.stq-site-button:disabled,
+.stq-site button:disabled,
+.stq-site-button[disabled],
+.stq-site button[disabled],
+.stq-auth-page button:disabled,
+.stq-auth-page .stq-site-button:disabled,
+.stq-auth-page button[disabled],
+.stq-auth-page .stq-site-button[disabled],
+.stq-app .stq-button:disabled,
+.stq-app button.stq-button:disabled,
+.stq-app .stq-button[disabled],
+.stq-app button.stq-button[disabled]{
+    background:#e7f0ff!important;
+    background-image:none!important;
+    color:#164aa8!important;
+    border-color:#9ec5ff!important;
+    text-shadow:none!important;
+    box-shadow:0 8px 18px rgba(22,74,168,.08)!important;
+    opacity:1!important;
+}
+.stq-site-button:disabled *,
+.stq-site button:disabled *,
+.stq-auth-page button:disabled *,
+.stq-auth-page .stq-site-button:disabled *,
+.stq-app .stq-button:disabled *,
+.stq-app button.stq-button:disabled *{
+    color:#164aa8!important;
+    text-shadow:none!important;
+}
+.stq-app .stq-secondary,
+.stq-app button.stq-secondary{
+    background:#eef5ff!important;
+    background-image:none!important;
+    color:#174fcf!important;
+    border-color:#cfe0ff!important;
+    text-shadow:none!important;
+    box-shadow:none!important;
+}
+.stq-auth-card,
+.stq-card,
+.stq-action-card,
+.stq-welcome,
+.stq-billing-card,
+.stq-business-tools,
+.stq-table-wrap,
+.stq-operations,
+.stq-home-pricing,
+.stq-growth-suite,
+.stq-data-storage,
+.stq-final-cta{
+    overflow-wrap:anywhere;
+}
+.stq-auth-page input,
+.stq-auth-page select,
+.stq-auth-page textarea,
+.stq-app input,
+.stq-app select,
+.stq-app textarea{
+    max-width:100%!important;
+    font-size:16px!important;
+}
+.stq-register-grid{
+    align-items:start!important;
+}
+.stq-register-consent{
+    align-items:flex-start!important;
+}
+.stq-register-consent span{
+    display:block!important;
+    line-height:1.45!important;
+}
+@media(max-width:760px){
+    .stq-site-nav,
+    .stq-site-actions,
+    .stq-hero-actions,
+    .stq-pricing-actions,
+    .stq-section-heading{
+        flex-wrap:wrap!important;
+    }
+    .stq-site-actions .stq-site-button,
+    .stq-hero-actions .stq-site-button,
+    .stq-pricing-actions .stq-site-button,
+    .stq-auth-page button,
+    .stq-auth-page .stq-site-button,
+    .stq-app .stq-button,
+    .stq-app button.stq-button{
+        width:100%!important;
+        flex:1 1 100%!important;
+    }
+    .stq-auth-page{
+        align-items:flex-start!important;
+        min-height:100dvh!important;
+        overflow:auto!important;
+        padding:84px 12px 36px!important;
+    }
+    .stq-auth-card{
+        width:100%!important;
+        padding:20px 16px!important;
+        border-radius:22px!important;
+    }
+    .stq-register-grid,
+    .stq-form-grid,
+    .stq-report-actions{
+        grid-template-columns:1fr!important;
+    }
+}

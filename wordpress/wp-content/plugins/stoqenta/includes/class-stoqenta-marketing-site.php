@@ -41,6 +41,7 @@ final class Marketing_Site
         wp_enqueue_style('stoqenta-marketing', plugins_url('assets/marketing.css', STOQENTA_PLUGIN_FILE), array(), STOQENTA_VERSION);
         if (is_page(array('register','login'))) wp_enqueue_style('stoqenta-auth',plugins_url('assets/auth.css',STOQENTA_PLUGIN_FILE),array('stoqenta-marketing'),STOQENTA_VERSION);
         if (is_page(array('about','features','industries','pricing','faq','contact','privacy-policy','terms','refund-cancellation','shipping-delivery','account-data'))) wp_enqueue_style('stoqenta-content',plugins_url('assets/content-pages.css',STOQENTA_PLUGIN_FILE),array('stoqenta-marketing'),STOQENTA_VERSION);
+        wp_enqueue_style('stoqenta-responsive-fixes', plugins_url('assets/responsive-fixes.css', STOQENTA_PLUGIN_FILE), array('stoqenta-marketing'), STOQENTA_VERSION);
         if (is_page('register')) {
             wp_enqueue_script('stoqenta-registration',plugins_url('assets/registration.js',STOQENTA_PLUGIN_FILE),array(),STOQENTA_VERSION,true);
             wp_localize_script('stoqenta-registration','stoqentaRegistration',array('api'=>esc_url_raw(rest_url('stoqenta/v1/')),'login'=>home_url('/login/')));
