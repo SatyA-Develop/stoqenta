@@ -214,6 +214,27 @@ final class Billing_Service
         return '' !== $this->key_id() && '' !== $this->key_secret() && '' !== $this->plan_id($billing_cycle);
     }
 
+    public function key_mode(): string
+    {
+        $key = $this->key_id();
+        if (str_starts_with($key, 'rzp_live_')) {
+            return 'live';
+        }
+        if (str_starts_with($key, 'rzp_test_')) {
+            return 'test';
+        }
+        return '' === $key ? 'missing' : 'unknown';
+    }
+
+    public function masked_key_id(): string
+    {
+        $key = $this->key_id();
+        if ('' === $key) {
+            return 'Not saved';
+        }
+        return substr($key, 0, 9) . '••••' . substr($key, -4);
+    }
+
     private function key_id(): string { return $this->credential('STOQENTA_RAZORPAY_KEY_ID', 'stoqenta_razorpay_key_id'); }
     private function key_secret(): string { return $this->credential('STOQENTA_RAZORPAY_KEY_SECRET', 'stoqenta_razorpay_key_secret'); }
     private function plan_id(string $billing_cycle = 'monthly'): string

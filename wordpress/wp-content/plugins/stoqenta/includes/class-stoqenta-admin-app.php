@@ -92,23 +92,28 @@ final class Admin_App
     public function render_billing_settings(): void
     {
         if (! current_user_can('manage_options')) return;
-        $configured = (new Billing_Service())->configured();
+        $billing = new Billing_Service();
+        $configured = $billing->configured();
+        $key_mode = $billing->key_mode();
+        $mode_label = array('live' => 'Live mode', 'test' => 'Test mode', 'missing' => 'Missing key', 'unknown' => 'Unknown key type')[$key_mode] ?? 'Unknown key type';
         ?>
         <div class="wrap"><h1>Stoqenta payment settings</h1>
-            <?php if (isset($_GET['updated'])) : ?><div class="notice notice-success is-dismissible"><p>Razorpay Test Mode settings saved.</p></div><?php endif; ?>
+            <?php if (isset($_GET['updated'])) : ?><div class="notice notice-success is-dismissible"><p>Razorpay settings saved.</p></div><?php endif; ?>
             <p>Secure server-only configuration for Stoqenta monthly and yearly Razorpay plans. Secret values are never sent to the browser app.</p>
             <p><strong>Status:</strong> <?php echo $configured ? 'Configured' : 'Configuration required'; ?></p>
+            <p><strong>Gateway mode:</strong> <?php echo esc_html($mode_label); ?> · <strong>Saved key:</strong> <?php echo esc_html($billing->masked_key_id()); ?></p>
+            <?php if ('test' === $key_mode) : ?><div class="notice notice-warning"><p>Stoqenta is currently using a Razorpay test key. Replace it with a <code>rzp_live_...</code> key ID and live key secret before accepting real payments.</p></div><?php endif; ?>
             <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post">
                 <input type="hidden" name="action" value="stoqenta_save_billing">
                 <?php wp_nonce_field('stoqenta_save_billing'); ?>
                 <table class="form-table"><tbody>
-                    <tr><th><label for="stq-rzp-key">Test Key ID</label></th><td><input id="stq-rzp-key" class="regular-text" name="key_id" autocomplete="off" required></td></tr>
-                    <tr><th><label for="stq-rzp-secret">Test Key Secret</label></th><td><input id="stq-rzp-secret" class="regular-text" name="key_secret" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved secret"></td></tr>
+                    <tr><th><label for="stq-rzp-key">Razorpay Key ID</label></th><td><input id="stq-rzp-key" class="regular-text" name="key_id" autocomplete="off" placeholder="rzp_live_... for production"></td></tr>
+                    <tr><th><label for="stq-rzp-secret">Razorpay Key Secret</label></th><td><input id="stq-rzp-secret" class="regular-text" name="key_secret" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved secret"></td></tr>
                     <tr><th><label for="stq-rzp-plan">Monthly Plan ID</label></th><td><input id="stq-rzp-plan" class="regular-text" name="plan_id" autocomplete="off" required><p class="description">₹299/month plan.</p></td></tr>
                     <tr><th><label for="stq-rzp-yearly-plan">Yearly Plan ID</label></th><td><input id="stq-rzp-yearly-plan" class="regular-text" name="yearly_plan_id" autocomplete="off"><p class="description">₹2,988/year plan, effectively ₹249/month. Leave blank until the Razorpay yearly plan is created.</p></td></tr>
                     <tr><th><label for="stq-rzp-webhook">Webhook Secret</label></th><td><input id="stq-rzp-webhook" class="regular-text" name="webhook_secret" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved secret"></td></tr>
                 </tbody></table>
-                <?php submit_button('Save Razorpay Test settings'); ?>
+                <?php submit_button('Save Razorpay settings'); ?>
             </form>
         </div>
         <?php
