@@ -14,31 +14,44 @@ body:has(.stq-content-site){
 }
 .stq-site,
 .stq-content-site{
-    width:min(90vw,1500px)!important;
-    max-width:1500px!important;
+    width:100%!important;
+    max-width:none!important;
     margin-left:auto!important;
     margin-right:auto!important;
-    background:#fff!important;
-    box-shadow:0 0 0 1px rgba(7,22,47,.04),0 28px 90px rgba(7,22,47,.10);
+    background:transparent!important;
+    box-shadow:none!important;
 }
 .stq-site-nav,
+.stq-release-notice,
 .stq-section,
 .stq-simple-suite,
 .stq-steps,
 .stq-trust,
 .stq-home-faq,
 .stq-site-footer{
-    max-width:1440px!important;
+    width:min(90vw,1500px)!important;
+    max-width:1500px!important;
+    margin-left:auto!important;
+    margin-right:auto!important;
 }
 .stq-hero,
 .stq-industries,
 .stq-intelligence{
-    padding-left:clamp(42px,5vw,76px)!important;
-    padding-right:clamp(42px,5vw,76px)!important;
+    padding-left:max(5vw,calc((100vw - 1500px)/2))!important;
+    padding-right:max(5vw,calc((100vw - 1500px)/2))!important;
 }
 .stq-content-hero{
-    padding-left:clamp(42px,5vw,76px)!important;
-    padding-right:clamp(42px,5vw,76px)!important;
+    padding-left:max(5vw,calc((100vw - 1500px)/2))!important;
+    padding-right:max(5vw,calc((100vw - 1500px)/2))!important;
+}
+.stq-home-pricing,
+.stq-growth-suite,
+.stq-data-storage,
+.stq-final-cta{
+    width:min(90vw,1500px)!important;
+    max-width:1500px!important;
+    margin-left:auto!important;
+    margin-right:auto!important;
 }
 .stq-site-button,
 .stq-site button,
