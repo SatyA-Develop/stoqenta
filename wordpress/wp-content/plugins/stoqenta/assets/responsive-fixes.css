@@ -14,8 +14,8 @@ body:has(.stq-content-site){
 }
 .stq-site,
 .stq-content-site{
-    width:min(calc(100% - 48px),1180px)!important;
-    max-width:1180px!important;
+    width:min(90vw,1500px)!important;
+    max-width:1500px!important;
     margin-left:auto!important;
     margin-right:auto!important;
     background:#fff!important;
@@ -28,17 +28,17 @@ body:has(.stq-content-site){
 .stq-trust,
 .stq-home-faq,
 .stq-site-footer{
-    max-width:1280px!important;
+    max-width:1440px!important;
 }
 .stq-hero,
 .stq-industries,
 .stq-intelligence{
-    padding-left:48px!important;
-    padding-right:48px!important;
+    padding-left:clamp(42px,5vw,76px)!important;
+    padding-right:clamp(42px,5vw,76px)!important;
 }
 .stq-content-hero{
-    padding-left:48px!important;
-    padding-right:48px!important;
+    padding-left:clamp(42px,5vw,76px)!important;
+    padding-right:clamp(42px,5vw,76px)!important;
 }
 .stq-site-button,
 .stq-site button,
