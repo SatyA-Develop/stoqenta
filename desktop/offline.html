@@ -20,12 +20,12 @@
   <main>
     <img src="assets/stoqenta-icon.png" alt="Stoqenta">
     <h1>Let’s reconnect to Stoqenta</h1>
-    <p>The Stoqenta service is not available yet. For local testing, start Docker Desktop and the Stoqenta local server, then try again.</p>
-    <button type="button" onclick="location.href = new URLSearchParams(location.search).get('appUrl') || 'http://localhost:8090/app/'">Try again</button>
+    <p>The Stoqenta service is not available right now. Check your internet connection and try again. If the issue continues, contact Stoqenta support.</p>
+    <button type="button" onclick="location.href = new URLSearchParams(location.search).get('appUrl') || 'https://stoqenta.com/app/'">Try again</button>
     <small id="target"></small>
   </main>
   <script>
-    document.getElementById('target').textContent = new URLSearchParams(location.search).get('appUrl') || 'http://localhost:8090/app/';
+    document.getElementById('target').textContent = new URLSearchParams(location.search).get('appUrl') || 'https://stoqenta.com/app/';
   </script>
 </body>
 </html>

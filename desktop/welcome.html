@@ -41,7 +41,7 @@
     </section>
   </main>
   <script>
-    const configured = new URLSearchParams(location.search).get('appUrl') || 'http://localhost:8090/app/';
+    const configured = new URLSearchParams(location.search).get('appUrl') || 'https://stoqenta.com/app/';
     const origin = new URL(configured).origin;
     document.getElementById('register').href = origin + '/register/';
     document.getElementById('login').href = origin + '/login/';

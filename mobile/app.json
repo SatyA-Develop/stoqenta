@@ -28,7 +28,6 @@
           "cameraPermission": "Allow Stoqenta to scan product barcodes."
         }
       ],
-      "./plugins/withCleartextTraffic",
       "expo-audio",
       "expo-asset",
       "expo-notifications"

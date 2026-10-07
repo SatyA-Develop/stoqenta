@@ -9,7 +9,7 @@ USB and Bluetooth barcode scanners work in keyboard/HID mode with an Enter or Ta
 1. Start the WordPress stack from the repository root with `./scripts/start-local.ps1`.
 2. Run `npm start` inside this directory.
 
-The default application URL is `http://localhost:8090/app/`.
+The packaged application opens `https://stoqenta.com/app/` by default. For local-only testing, start with `STOQENTA_APP_URL=http://localhost:8090/app/ npm start`.
 
 ## Pointing the desktop application at production
 
@@ -17,7 +17,7 @@ Create `%APPDATA%/Stoqenta/config.json` after the application has run once:
 
 ```json
 {
-  "appUrl": "https://app.your-domain.example/app/"
+    "appUrl": "https://stoqenta.com/app/"
 }
 ```
 
