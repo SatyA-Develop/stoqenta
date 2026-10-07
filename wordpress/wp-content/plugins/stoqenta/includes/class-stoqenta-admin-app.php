@@ -12,6 +12,7 @@ final class Admin_App
         add_action('admin_enqueue_scripts', array($this, 'assets'));
         add_action('admin_post_stoqenta_save_billing', array($this, 'save_billing'));
         add_action('admin_post_stoqenta_save_email', array($this, 'save_email'));
+        add_action('admin_post_stoqenta_save_messaging', array($this, 'save_messaging'));
     }
 
     public function menu(): void
@@ -22,6 +23,7 @@ final class Admin_App
         );
         add_submenu_page('stoqenta-app', __('Payment settings', 'stoqenta'), __('Payment settings', 'stoqenta'), 'manage_options', 'stoqenta-billing-settings', array($this, 'render_billing_settings'));
         add_submenu_page('stoqenta-app', __('Email settings', 'stoqenta'), __('Email settings', 'stoqenta'), 'manage_options', 'stoqenta-email-settings', array($this, 'render_email_settings'));
+        add_submenu_page('stoqenta-app', __('Messaging settings', 'stoqenta'), __('Messaging settings', 'stoqenta'), 'manage_options', 'stoqenta-messaging-settings', array($this, 'render_messaging_settings'));
     }
 
     public function save_billing(): void
@@ -89,6 +91,43 @@ final class Admin_App
         exit;
     }
 
+    public function save_messaging(): void
+    {
+        if (! current_user_can('manage_options')) {
+            wp_die(esc_html__('You do not have permission to change messaging settings.', 'stoqenta'));
+        }
+        check_admin_referer('stoqenta_save_messaging');
+
+        $mode = isset($_POST['mode']) ? sanitize_key((string) wp_unslash($_POST['mode'])) : 'disabled';
+        update_option('stoqenta_twilio_mode', in_array($mode, array('disabled', 'sandbox', 'enabled'), true) ? $mode : 'disabled', false);
+
+        $fields = array(
+            'account_sid' => 'stoqenta_twilio_account_sid',
+            'sms_from' => 'stoqenta_twilio_sms_from',
+            'whatsapp_from' => 'stoqenta_twilio_whatsapp_from',
+            'status_callback_url' => 'stoqenta_twilio_status_callback_url',
+        );
+        foreach ($fields as $field => $option) {
+            $value = isset($_POST[$field]) ? trim(sanitize_text_field(wp_unslash((string) $_POST[$field]))) : '';
+            update_option($option, $value, false);
+        }
+
+        $token = isset($_POST['auth_token']) ? trim((string) wp_unslash($_POST['auth_token'])) : '';
+        if ('' !== $token) {
+            update_option('stoqenta_twilio_auth_token', $token, false);
+        }
+        if (isset($_POST['clear_auth_token']) && '1' === (string) $_POST['clear_auth_token']) {
+            delete_option('stoqenta_twilio_auth_token');
+        }
+
+        foreach (array('low_stock', 'daily_summary', 'udhari', 'payment') as $notice) {
+            update_option('stoqenta_twilio_notice_' . $notice, isset($_POST['notice_' . $notice]) ? '1' : '0', false);
+        }
+
+        wp_safe_redirect(add_query_arg(array('page' => 'stoqenta-messaging-settings', 'updated' => '1'), admin_url('admin.php')));
+        exit;
+    }
+
     public function render_billing_settings(): void
     {
         if (! current_user_can('manage_options')) return;
@@ -144,6 +183,51 @@ final class Admin_App
                 </tbody></table>
                 <?php submit_button('Save Zoho SMTP settings'); ?>
             </form>
+        </div>
+        <?php
+    }
+
+    public function render_messaging_settings(): void
+    {
+        if (! current_user_can('manage_options')) return;
+        $messaging = new Messaging_Service();
+        $sms_configured = $messaging->configured('sms');
+        $whatsapp_configured = $messaging->configured('whatsapp');
+        $notices = $messaging->enabled_notices();
+        ?>
+        <div class="wrap"><h1>Stoqenta messaging settings</h1>
+            <?php if (isset($_GET['updated'])) : ?><div class="notice notice-success is-dismissible"><p>Twilio messaging settings saved.</p></div><?php endif; ?>
+            <p>Configure Twilio for Stoqenta low-stock, daily summary, udhari, payment and customer reminder messages. Secret values are stored server-side and are not sent to the browser app.</p>
+            <p><strong>SMS:</strong> <?php echo $sms_configured ? 'Configured' : 'Not ready'; ?> · <strong>WhatsApp:</strong> <?php echo $whatsapp_configured ? 'Configured' : 'Not ready'; ?> · <strong>Saved SID:</strong> <?php echo esc_html($messaging->masked_account_sid()); ?></p>
+            <?php if ('enabled' !== $messaging->mode()) : ?><div class="notice notice-warning"><p>Messaging is not live yet. Use Sandbox while testing, then switch to Enabled after Twilio sender approval, customer consent, and template approval where required.</p></div><?php endif; ?>
+            <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post">
+                <input type="hidden" name="action" value="stoqenta_save_messaging">
+                <?php wp_nonce_field('stoqenta_save_messaging'); ?>
+                <table class="form-table"><tbody>
+                    <tr><th><label for="stq-twilio-mode">Messaging mode</label></th><td><select id="stq-twilio-mode" name="mode"><option value="disabled" <?php selected($messaging->mode(), 'disabled'); ?>>Disabled</option><option value="sandbox" <?php selected($messaging->mode(), 'sandbox'); ?>>Sandbox / testing</option><option value="enabled" <?php selected($messaging->mode(), 'enabled'); ?>>Enabled for production</option></select></td></tr>
+                    <tr><th><label for="stq-twilio-sid">Twilio Account SID</label></th><td><input id="stq-twilio-sid" class="regular-text" name="account_sid" autocomplete="off" value="<?php echo esc_attr($messaging->setting('account_sid')); ?>" placeholder="AC..."></td></tr>
+                    <tr><th><label for="stq-twilio-token">Twilio Auth Token</label></th><td><input id="stq-twilio-token" class="regular-text" name="auth_token" type="password" autocomplete="new-password" placeholder="<?php echo $messaging->auth_token_saved() ? 'Saved — leave blank to keep current token' : 'Twilio auth token required'; ?>"><p class="description">Do not enter this token in chat. Paste it only here in WordPress admin.</p></td></tr>
+                    <?php if ($messaging->auth_token_saved()) : ?><tr><th>Clear saved token</th><td><label><input name="clear_auth_token" type="checkbox" value="1"> Remove the saved Twilio auth token</label></td></tr><?php endif; ?>
+                    <tr><th><label for="stq-twilio-sms-from">SMS sender number</label></th><td><input id="stq-twilio-sms-from" class="regular-text" name="sms_from" value="<?php echo esc_attr($messaging->setting('sms_from')); ?>" placeholder="+1XXXXXXXXXX"><p class="description">Use a Twilio SMS-capable number.</p></td></tr>
+                    <tr><th><label for="stq-twilio-wa-from">WhatsApp sender</label></th><td><input id="stq-twilio-wa-from" class="regular-text" name="whatsapp_from" value="<?php echo esc_attr($messaging->setting('whatsapp_from')); ?>" placeholder="whatsapp:+14155238886"><p class="description">For sandbox testing use Twilio's WhatsApp sandbox sender. For production use your approved WhatsApp sender.</p></td></tr>
+                    <tr><th><label for="stq-twilio-callback">Status callback URL</label></th><td><input id="stq-twilio-callback" class="regular-text" name="status_callback_url" value="<?php echo esc_attr($messaging->setting('status_callback_url')); ?>" placeholder="<?php echo esc_attr(rest_url('stoqenta/v1/messaging/twilio/status')); ?>"><p class="description">Optional. Use after a delivery-status webhook route is enabled.</p></td></tr>
+                    <tr><th>Enabled reminders</th><td>
+                        <label><input name="notice_low_stock" type="checkbox" value="1" <?php checked($notices['low_stock']); ?>> Low-stock and restock reminders</label><br>
+                        <label><input name="notice_daily_summary" type="checkbox" value="1" <?php checked($notices['daily_summary']); ?>> Daily morning stock summary</label><br>
+                        <label><input name="notice_udhari" type="checkbox" value="1" <?php checked($notices['udhari']); ?>> Udhari/customer credit reminders</label><br>
+                        <label><input name="notice_payment" type="checkbox" value="1" <?php checked($notices['payment']); ?>> Subscription/payment notices</label>
+                    </td></tr>
+                </tbody></table>
+                <?php submit_button('Save Twilio messaging settings'); ?>
+            </form>
+            <h2>Production checklist</h2>
+            <ul style="list-style:disc;padding-left:22px">
+                <li>Buy or verify a Twilio SMS-capable phone number.</li>
+                <li>For WhatsApp, complete Twilio/Meta business approval and sender setup.</li>
+                <li>Approve WhatsApp templates before automated business-initiated messages.</li>
+                <li>Collect customer consent before sending reminders.</li>
+                <li>Keep test/sandbox mode until delivery is verified.</li>
+            </ul>
         </div>
         <?php
     }
