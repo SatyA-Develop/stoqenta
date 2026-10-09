@@ -626,6 +626,9 @@ body:has(.stq-content-site){
         display:flex!important;
         flex:1 1 100%!important;
     }
+    .stq-site-nav .stq-site-actions .stq-site-button{
+        display:none!important;
+    }
     .stq-auth-page{
         align-items:flex-start!important;
         min-height:100dvh!important;
