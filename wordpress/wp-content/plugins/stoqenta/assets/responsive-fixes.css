@@ -372,34 +372,36 @@ body:has(.stq-content-site){
     .stq-site-links,
     .stq-site-actions{
         position:fixed!important;
-        left:auto!important;
-        right:12px!important;
+        left:16px!important;
+        right:16px!important;
         z-index:120!important;
         display:flex!important;
-        width:min(88vw,390px)!important;
-        max-width:390px!important;
+        width:auto!important;
+        max-width:none!important;
         margin:0!important;
         border:1px solid rgba(255,255,255,.55)!important;
         background:linear-gradient(180deg,rgba(255,255,255,.98),rgba(246,250,255,.98))!important;
         backdrop-filter:blur(26px)!important;
-        transform:translateX(calc(100% + 28px))!important;
-        transition:transform .34s cubic-bezier(.2,.8,.2,1), opacity .2s ease!important;
+        opacity:0!important;
+        pointer-events:none!important;
+        transform:translateY(-12px) scale(.98)!important;
+        transition:transform .28s cubic-bezier(.2,.8,.2,1), opacity .22s ease!important;
     }
     .stq-site-links{
-        top:12px!important;
-        bottom:12px!important;
+        top:88px!important;
+        bottom:22px!important;
         flex-direction:column!important;
         gap:0!important;
         height:auto!important;
         max-height:none!important;
         overflow-y:auto!important;
-        padding:100px 24px 190px!important;
+        padding:30px 24px 158px!important;
         border-radius:30px!important;
-        box-shadow:0 34px 110px rgba(7,22,47,.34)!important;
+        box-shadow:0 30px 90px rgba(7,22,47,.28)!important;
     }
     .stq-site-links::before{
-        content:'Explore Stoqenta'!important;
-        margin-bottom:6px!important;
+        content:'Menu'!important;
+        margin-bottom:16px!important;
         color:#2563eb!important;
         font-size:11px!important;
         font-weight:900!important;
@@ -424,7 +426,9 @@ body:has(.stq-content-site){
     }
     .stq-site-actions{
         top:auto!important;
-        bottom:24px!important;
+        left:40px!important;
+        right:40px!important;
+        bottom:44px!important;
         flex-direction:column!important;
         gap:10px!important;
         padding:0 24px!important;
@@ -440,12 +444,14 @@ body:has(.stq-content-site){
     }
     .stq-menu-toggle:checked ~ .stq-site-links,
     .stq-menu-toggle:checked ~ .stq-site-actions{
-        transform:translateX(0)!important;
+        opacity:1!important;
+        pointer-events:auto!important;
+        transform:translateY(0) scale(1)!important;
     }
     .stq-menu-toggle:checked ~ .stq-menu-button{
         position:fixed!important;
-        top:24px!important;
-        right:30px!important;
+        top:18px!important;
+        right:18px!important;
         z-index:140!important;
         border-color:rgba(7,22,47,.12)!important;
         background:#07162f!important;
