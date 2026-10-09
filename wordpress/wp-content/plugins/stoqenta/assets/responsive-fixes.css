@@ -1,11 +1,11 @@
 /* Stoqenta global responsive and button visibility guard.
    Loaded last so WordPress theme defaults cannot make buttons unreadable. */
-.stq-site,.stq-site *,.stq-auth-page,.stq-auth-page *,.stq-app,.stq-app *{
+.stq-site,.stq-site *,.stq-content-site,.stq-content-site *,.stq-auth-page,.stq-auth-page *,.stq-app,.stq-app *{
     box-sizing:border-box;
     max-width:100%;
     min-width:0!important;
 }
-.stq-site,.stq-auth-page,.stq-app{
+.stq-site,.stq-content-site,.stq-auth-page,.stq-app{
     overflow-x:hidden!important;
 }
 body:has(.stq-site),
