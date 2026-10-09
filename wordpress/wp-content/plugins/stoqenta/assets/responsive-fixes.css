@@ -791,7 +791,9 @@ html:has(.stq-auth-page){
     .stq-footer-main{
         grid-template-columns:1fr!important;
         gap:32px!important;
-        padding:42px 0 26px!important;
+        width:100%!important;
+        max-width:100%!important;
+        padding:44px 24px 28px!important;
     }
     .stq-footer-links{
         grid-template-columns:1fr 1fr!important;
@@ -799,20 +801,31 @@ html:has(.stq-auth-page){
     }
     .stq-footer-bottom{
         flex-direction:column!important;
-        padding-bottom:28px!important;
+        width:100%!important;
+        max-width:100%!important;
+        padding:22px 24px 30px!important;
     }
+    .stq-site-footer.stq-full-footer,
     .stq-full-footer{
         width:100%!important;
         max-width:100%!important;
-        grid-template-columns:1fr!important;
-        gap:24px!important;
-        padding:42px 20px!important;
+        margin:0!important;
+        padding:0!important;
         text-align:left!important;
         overflow:hidden!important;
     }
     .stq-full-footer>div,
     .stq-full-footer>span{
         width:100%!important;
+    }
+    .stq-footer-brand{
+        align-items:flex-start!important;
+    }
+    .stq-footer-brand p{
+        max-width:none!important;
+    }
+    .stq-footer-cta{
+        display:none!important;
     }
     .stq-app{
         padding-bottom:112px!important;
@@ -915,6 +928,11 @@ html:has(.stq-auth-page){
     }
     .stq-footer-links{
         gap:22px!important;
+    }
+    .stq-footer-main,
+    .stq-footer-bottom{
+        padding-left:22px!important;
+        padding-right:22px!important;
     }
     .stq-home-pricing,
     .stq-operations,
