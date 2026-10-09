@@ -12,6 +12,16 @@ body:has(.stq-site),
 body:has(.stq-content-site){
     background:#eef3fb!important;
 }
+body:has(.stq-site) #wpadminbar,
+body:has(.stq-content-site) #wpadminbar,
+body:has(.stq-auth-page) #wpadminbar{
+    display:none!important;
+}
+html:has(.stq-site),
+html:has(.stq-content-site),
+html:has(.stq-auth-page){
+    margin-top:0!important;
+}
 .stq-site,
 .stq-content-site{
     width:100%!important;

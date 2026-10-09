@@ -365,7 +365,12 @@ final class Marketing_Site
 
     public function hide_admin_bar_on_site(bool $show): bool
     {
-        return (is_front_page() || is_page(array('register','login'))) ? false : $show;
+        return $this->is_stoqenta_public_page() ? false : $show;
+    }
+
+    private function is_stoqenta_public_page(): bool
+    {
+        return is_front_page() || is_page(array('register','login','about','features','industries','pricing','faq','contact','privacy-policy','terms','refund-cancellation','shipping-delivery','account-data'));
     }
 
     public function render(): string
