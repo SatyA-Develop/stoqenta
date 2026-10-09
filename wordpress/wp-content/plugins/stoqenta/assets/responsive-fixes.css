@@ -247,6 +247,49 @@ body:has(.stq-content-site){
     cursor:pointer!important;
     box-shadow:0 10px 24px rgba(7,22,47,.1)!important;
 }
+.stq-pricing-toggle>input{
+    position:absolute!important;
+    inline-size:1px!important;
+    block-size:1px!important;
+    opacity:0!important;
+    pointer-events:none!important;
+}
+.stq-price-switch label.stq-price-tab{
+    display:inline-flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    min-height:40px!important;
+    padding:9px 15px!important;
+    border-radius:999px!important;
+    color:#475467!important;
+    font-size:12px!important;
+    font-weight:900!important;
+    cursor:pointer!important;
+    user-select:none!important;
+    transition:background .2s ease,color .2s ease,box-shadow .2s ease!important;
+}
+.stq-price-switch label.stq-price-tab:hover{
+    color:#174fcf!important;
+}
+#stq-plan-monthly:checked ~ .stq-price-switch .stq-monthly-tab,
+#stq-plan-yearly:checked ~ .stq-price-switch .stq-yearly-tab{
+    background:#fff!important;
+    color:#174fcf!important;
+    box-shadow:0 8px 18px rgba(7,22,47,.08)!important;
+}
+#stq-plan-monthly:checked ~ .stq-price-options .stq-yearly-plan,
+#stq-plan-yearly:checked ~ .stq-price-options .stq-monthly-plan{
+    display:none!important;
+}
+#stq-plan-monthly:checked ~ .stq-price-options,
+#stq-plan-yearly:checked ~ .stq-price-options{
+    grid-template-columns:minmax(0,1fr)!important;
+    max-width:460px!important;
+}
+#stq-plan-yearly:checked ~ .stq-price-options .stq-yearly-plan{
+    border-color:#2563eb!important;
+    background:linear-gradient(145deg,#fff,#eef5ff)!important;
+}
 .stq-proof,
 .stq-platforms,
 .stq-trust{
