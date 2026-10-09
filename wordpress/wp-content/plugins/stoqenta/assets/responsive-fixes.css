@@ -407,7 +407,7 @@ body:has(.stq-content-site){
         height:auto!important;
         max-height:calc(100dvh - 84px)!important;
         overflow-y:auto!important;
-        padding:24px 24px 146px!important;
+        padding:24px 24px 230px!important;
         border-radius:0 0 30px 30px!important;
         box-shadow:0 28px 70px rgba(7,22,47,.18)!important;
     }
@@ -440,8 +440,7 @@ body:has(.stq-content-site){
         top:auto!important;
         left:24px!important;
         right:24px!important;
-        bottom:auto!important;
-        top:390px!important;
+        bottom:44px!important;
         flex-direction:column!important;
         gap:10px!important;
         padding:0!important;
