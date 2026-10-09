@@ -52,8 +52,10 @@ final class Marketing_Site
         echo "\n<!-- Stoqenta SEO + AEO -->\n";
         printf("<meta name=\"description\" content=\"%s\">\n", esc_attr($description));
         printf("<meta name=\"robots\" content=\"%s\">\n", esc_attr('index, follow, max-image-preview:large'));
+        printf("<meta name=\"theme-color\" content=\"%s\">\n", esc_attr('#2563eb'));
         printf("<link rel=\"canonical\" href=\"%s\">\n", esc_url($canonical));
         printf("<meta property=\"og:type\" content=\"%s\">\n", is_front_page() ? 'website' : 'article');
+        printf("<meta property=\"og:locale\" content=\"%s\">\n", esc_attr('en_IN'));
         printf("<meta property=\"og:site_name\" content=\"%s\">\n", esc_attr('Stoqenta'));
         printf("<meta property=\"og:title\" content=\"%s\">\n", esc_attr($title));
         printf("<meta property=\"og:description\" content=\"%s\">\n", esc_attr($description));
@@ -192,13 +194,28 @@ final class Marketing_Site
                 '@type' => 'Organization',
                 '@id' => $site . '#organization',
                 'name' => 'Stoqenta',
+                'legalName' => 'Stoqenta',
                 'url' => $site,
                 'logo' => plugins_url('assets/stoqenta-logo.png', STOQENTA_PLUGIN_FILE),
+                'founder' => array(
+                    '@type' => 'Person',
+                    'name' => 'SATYABRATA Dash',
+                ),
+                'address' => array(
+                    '@type' => 'PostalAddress',
+                    'streetAddress' => '15, Hindolkothi, Tulasipur',
+                    'addressLocality' => 'Cuttack',
+                    'addressRegion' => 'Odisha',
+                    'postalCode' => '753008',
+                    'addressCountry' => 'IN',
+                ),
                 'contactPoint' => array(
                     array(
                         '@type' => 'ContactPoint',
                         'contactType' => 'customer support',
                         'email' => 'support@stoqenta.com',
+                        'telephone' => '+916370419323',
+                        'areaServed' => 'IN',
                         'availableLanguage' => array('English', 'Hindi', 'Odia', 'Telugu', 'Bengali'),
                     ),
                 ),
@@ -222,6 +239,19 @@ final class Marketing_Site
                 'image' => $image,
                 'applicationCategory' => 'BusinessApplication',
                 'operatingSystem' => 'Web, Android, Windows',
+                'featureList' => array(
+                    'Barcode and QR stock scanning',
+                    'Stock in and sell workflows',
+                    'Udhari and customer credit tracking',
+                    'Supplier and purchase management',
+                    'Profit, stock movement and daily reports',
+                    'WhatsApp and SMS reminder readiness',
+                    'Offline-first Android stock movement sync',
+                ),
+                'audience' => array(
+                    '@type' => 'Audience',
+                    'audienceType' => 'Retail store owners in India',
+                ),
                 'offers' => array(
                     array(
                         '@type' => 'Offer',
