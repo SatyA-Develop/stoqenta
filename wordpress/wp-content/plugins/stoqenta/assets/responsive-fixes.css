@@ -570,25 +570,13 @@ body:has(.stq-content-site){
         line-height:1!important;
     }
     .stq-site-actions{
-        top:auto!important;
-        left:24px!important;
-        right:24px!important;
-        bottom:24px!important;
-        flex-direction:column!important;
-        gap:10px!important;
-        padding:0!important;
-        border:0!important;
-        border-radius:0!important;
-        background:transparent!important;
-        backdrop-filter:none!important;
-        box-shadow:none!important;
+        display:none!important;
     }
     .stq-menu-toggle:checked ~ .stq-menu-scrim{
         opacity:1!important;
         pointer-events:auto!important;
     }
-    .stq-menu-toggle:checked ~ .stq-site-links,
-    .stq-menu-toggle:checked ~ .stq-site-actions{
+    .stq-menu-toggle:checked ~ .stq-site-links{
         opacity:1!important;
         pointer-events:auto!important;
         transform:translateY(0)!important;
