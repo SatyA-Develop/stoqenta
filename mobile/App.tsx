@@ -955,6 +955,7 @@ function Dashboard({
     [store, setStore] = useState<Store | null>(null),
     [subscription, setSubscription] = useState<Subscription | null>(null),
     [billingBusy, setBillingBusy] = useState(false),
+    [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly"),
     [selected, setSelected] = useState<number | null>(null),
     [type, setType] = useState<"stock_in" | "stock_out">("stock_in"),
     [quantity, setQuantity] = useState("1"),
@@ -1065,7 +1066,7 @@ function Dashboard({
     try {
       const checkout = await client.authenticated<{ checkout_url: string }>(
         `organizations/${org.id}/subscription/checkout`,
-        { method: "POST" },
+        { method: "POST", body: JSON.stringify({ billing_cycle: billingCycle }) },
       );
       if (!checkout.checkout_url)
         throw new Error("Checkout link is not available.");
@@ -1462,7 +1463,6 @@ function Dashboard({
         content: {
           title: "Stoqenta inventory advice",
           body: `${urgentAdvice.title}. ${urgentAdvice.copy}`,
-          sound: "default",
           data: { screen: "inventory-advisor" },
         },
         trigger: null,
@@ -1496,7 +1496,6 @@ function Dashboard({
           content: {
             title: "Good morning — your Stoqenta stock brief",
             body,
-            sound: "default",
             data: { screen: "inventory-dashboard" },
           },
           trigger: {
@@ -1602,12 +1601,32 @@ function Dashboard({
               </View>
               <View style={billingUi.price}>
                 <Text style={billingUi.priceValue}>
-                  {subscription.price.formatted}
+                  {billingCycle === "yearly" ? "₹2,988" : subscription.price.formatted}
                 </Text>
-                <Text style={billingUi.priceUnit}>/ month</Text>
-                <Text style={billingUi.yearlyPrice}>₹2,988/year</Text>
+                <Text style={billingUi.priceUnit}>
+                  {billingCycle === "yearly" ? "/ year" : "/ month"}
+                </Text>
+                <Text style={billingUi.yearlyPrice}>
+                  {billingCycle === "yearly" ? "₹249/month effective" : "₹2,988/year"}
+                </Text>
               </View>
             </View>
+            {subscription.status !== "trialing" && subscription.status !== "active" && (
+              <View style={billingUi.cycleRow}>
+                <Pressable
+                  style={[billingUi.cycleButton, billingCycle === "monthly" && billingUi.cycleButtonActive]}
+                  onPress={() => setBillingCycle("monthly")}
+                >
+                  <Text style={[billingUi.cycleText, billingCycle === "monthly" && billingUi.cycleTextActive]}>Monthly · ₹299</Text>
+                </Pressable>
+                <Pressable
+                  style={[billingUi.cycleButton, billingCycle === "yearly" && billingUi.cycleButtonActive]}
+                  onPress={() => setBillingCycle("yearly")}
+                >
+                  <Text style={[billingUi.cycleText, billingCycle === "yearly" && billingUi.cycleTextActive]}>Yearly · ₹2,988</Text>
+                </Pressable>
+              </View>
+            )}
             <Pressable
               style={[billingUi.button, billingBusy && billingUi.buttonDisabled]}
               onPress={openBilling}
@@ -1623,7 +1642,9 @@ function Dashboard({
                   : subscription.gateway_configured
                     ? subscription.status === "active"
                       ? "Manage billing"
-                      : "Pay ₹299 securely"
+                      : billingCycle === "yearly"
+                        ? "Pay ₹2,988 yearly"
+                        : "Pay ₹299 monthly"
                     : "Razorpay setup pending"}
               </Text>
             </Pressable>
@@ -2731,6 +2752,27 @@ const billingUi = StyleSheet.create({
   priceValue: { fontSize: 20, color: "#fff", fontWeight: "900" },
   priceUnit: { fontSize: 9, color: "#AFC3E2", fontWeight: "700" },
   yearlyPrice: { fontSize: 9, color: "#61E6C3", fontWeight: "900", marginTop: 4 },
+  cycleRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 14,
+    padding: 4,
+    borderRadius: 14,
+    backgroundColor: "#0B2A59",
+    borderWidth: 1,
+    borderColor: "#214A7C",
+  },
+  cycleButton: {
+    flex: 1,
+    minHeight: 38,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 11,
+    paddingHorizontal: 8,
+  },
+  cycleButtonActive: { backgroundColor: "#FFFFFF" },
+  cycleText: { fontSize: 10, color: "#BFD0EA", fontWeight: "900", textAlign: "center" },
+  cycleTextActive: { color: "#071D43" },
   button: {
     minHeight: 45,
     alignItems: "center",
