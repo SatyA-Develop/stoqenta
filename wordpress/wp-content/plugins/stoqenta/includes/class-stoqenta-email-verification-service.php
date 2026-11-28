@@ -12,7 +12,11 @@ final class Email_Verification_Service
     public function request(string $raw_email): array
     {
         $email = sanitize_email($raw_email);
-        if (! is_email($email) || email_exists($email)) throw new RuntimeException('email_unavailable');
+        // An email can already belong to a WordPress administrator or an
+        // existing Stoqenta user.  Verification proves control of the inbox;
+        // the registration service subsequently verifies the existing account
+        // password before it can attach a new business to that user.
+        if (! is_email($email)) throw new RuntimeException('email_unavailable');
         $rate_key = 'stoqenta_otp_rate_' . hash('sha256', strtolower($email) . '|' . ($_SERVER['REMOTE_ADDR'] ?? ''));
         $count = (int) get_transient($rate_key);
         if ($count >= 5) throw new RuntimeException('otp_rate_limited');
@@ -25,7 +29,8 @@ final class Email_Verification_Service
             'expires_at' => time() + 10 * MINUTE_IN_SECONDS,
         ), 10 * MINUTE_IN_SECONDS);
         $sent = wp_mail($email, 'Your Stoqenta verification code', "Your Stoqenta code is $code. It expires in 10 minutes.");
-        $response = array('sent' => $sent, 'expires_in' => 600, 'resend_after' => 30);
+        if (! $sent) throw new RuntimeException('email_delivery_failed');
+        $response = array('sent' => true, 'expires_in' => 600, 'resend_after' => 30);
         if ('local' === wp_get_environment_type() && defined('WP_DEBUG') && WP_DEBUG) $response['development_code'] = $code;
         return $response;
     }

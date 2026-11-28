@@ -9,7 +9,10 @@
     suppliers = [],
     udhari = [],
     purchases = [],
-    subscription = null;
+    subscription = null,
+    currentUser = null,
+    staff = [],
+    staffPayments = [];
   const api = async (path, options = {}) => {
     const response = await fetch(cfg.apiBase + path, {
       ...options,
@@ -31,12 +34,26 @@
     setTimeout(() => (el.hidden = true), 5000);
   };
   const formObject = (form) => Object.fromEntries(new FormData(form).entries());
+  const unitLabel = (unit) => ({
+    unit: "unit",
+    piece: "pc",
+    packet: "pkt",
+    kg: "kg",
+    g: "g",
+    liter: "L",
+    ml: "ml",
+    box: "box",
+    carton: "carton",
+    dozen: "dozen",
+    meter: "m",
+  })[unit] || unit || "unit";
   async function bootstrap() {
     try {
       const [me, categories] = await Promise.all([
         api("me"),
         api("business-categories"),
       ]);
+      currentUser = me;
       $("#stq-category").innerHTML = categories.items
         .map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`)
         .join("");
@@ -98,31 +115,31 @@
     $("#stq-billing-title").textContent = label[1];
     $("#stq-billing-copy").textContent =
       subscription.notice ||
-      `₹299/month or ₹2,988/year after ${ends}. Payments are securely handled by Razorpay.`;
+      `₹499/month or ₹4,999/year after ${ends}. Payments are securely handled by Razorpay.`;
     const button = $("#stq-billing-button");
     const cycle = $("#stq-billing-cycle")?.value || "monthly";
     const price = $("#stq-billing-price");
     const period = $("#stq-billing-period");
     if (price && period) {
-      price.textContent = cycle === "yearly" ? "₹2,988" : "₹299";
+      price.textContent = cycle === "yearly" ? "₹4,999" : "₹499";
       period.textContent = cycle === "yearly" ? "per year" : "per month";
     }
     button.disabled = false;
-    button.textContent = status === "trialing"
-      ? subscription.intro_payment_paid
-        ? `₹1 paid · regular plan due after ${ends}`
-        : "Pay ₹1 to activate intro"
+    button.textContent = status === "trialing" && !subscription.intro_payment_paid
+      ? "Pay ₹1 to activate intro"
       : subscription.gateway_configured
       ? status === "active"
         ? "Manage billing"
-        : "Pay securely"
+        : cycle === "yearly"
+          ? "Choose ₹4,999 yearly"
+          : "Choose ₹499 monthly"
       : "Razorpay setup pending";
   }
   async function openBilling() {
     if (!subscription) return;
     if (!subscription.gateway_configured) {
       message(
-        "Stoqenta has one feature plan: ₹1 for the first 21 days, then ₹299/month or ₹2,988/year, with a 7-day payment notice period. Razorpay setup is pending.",
+        "Stoqenta has one feature plan: ₹1 for the first 21 days, then ₹499/month or ₹4,999/year, with a 7-day payment notice period. Razorpay setup is pending.",
       );
       return;
     }
@@ -169,10 +186,27 @@
     suppliers = s.items;
     udhari = u.items;
     purchases = pur.items;
+    const selectedOrganization = (currentUser?.organizations || []).find((item) => String(item.id) === String(org));
+    if (selectedOrganization?.role_key === "owner") {
+      try {
+        staff = (await api(`organizations/${org}/members`)).items || [];
+      } catch (_) { staff = []; }
+    } else staff = [];
+    try {
+      const month = $("#stq-staff-payment-month")?.value || "";
+      staffPayments = (await api(`organizations/${org}/staff-payments${month ? `?month=${encodeURIComponent(month)}` : ""}`)).items || [];
+    } catch (_) { staffPayments = []; }
     render();
   }
   function render() {
     const byId = new Map(balances.map((b) => [String(b.product_id), b]));
+    const customerSelect = $("#stq-udhari-customer");
+    const selectedCustomer = customerSelect.value;
+    customerSelect.innerHTML = '<option value="">New customer</option>' + customers.map((c) =>
+      `<option value="${Number(c.id)}">${escapeHtml(c.name)}${c.phone ? " · " + escapeHtml(c.phone) : ""}</option>`
+    ).join("");
+    customerSelect.value = customers.some((c) => String(c.id) === selectedCustomer) ? selectedCustomer : "";
+    customerSelect.dispatchEvent(new Event("change"));
     $("#stq-product-count").textContent = products.length;
     $("#stq-unit-count").textContent = balances
       .reduce((n, b) => n + Number(b.quantity), 0)
@@ -185,7 +219,7 @@
     $("#stq-movement-product").innerHTML = products
       .map(
         (p) =>
-          `<option value="${p.id}">${escapeHtml(p.name)}${p.sku ? " — " + escapeHtml(p.sku) : ""}</option>`,
+          `<option value="${p.id}">${escapeHtml(p.name)} · ${escapeHtml(unitLabel(p.unit))}${p.sku ? " — " + escapeHtml(p.sku) : ""}</option>`,
       )
       .join("");
     $("#stq-inventory-body").innerHTML =
@@ -201,41 +235,76 @@
                 : qty <= min
                   ? ["Low stock", "low"]
                   : ["Good stock", "good"];
-          return `<tr><td>${escapeHtml(p.name)}</td><td>${escapeHtml(p.sku || "—")}</td><td>${escapeHtml(p.barcode || "—")}</td><td>${qty.toFixed(2)}</td><td class="stq-status ${state[1]}">${state[0]}</td></tr>`;
+          return `<tr><td>${escapeHtml(p.name)}</td><td>${escapeHtml(p.sku || "—")}</td><td>${escapeHtml(p.barcode || "Manual")}</td><td>${qty.toFixed(2)} ${escapeHtml(unitLabel(p.unit))}</td><td class="stq-status ${state[1]}">${state[0]}</td></tr>`;
         })
         .join("") ||
       '<tr><td colspan="5">No products yet. Add your first product above.</td></tr>';
     renderBusinessTools();
+    renderStaff();
+    renderStaffPayments();
     renderIntelligence(byId);
+  }
+  function renderStaff() {
+    const card = $("#stq-staff-card"), body = $("#stq-staff-body"), org = $("#stq-organization").value;
+    const selectedOrganization = (currentUser?.organizations || []).find((item) => String(item.id) === String(org));
+    const owner = selectedOrganization?.role_key === "owner";
+    card.hidden = !owner;
+    if (!owner) return;
+    body.innerHTML = staff.map((member) => `<tr><td>${escapeHtml(member.display_name)}</td><td>${escapeHtml(member.user_login)}</td><td>${escapeHtml(member.role_key)}</td><td>${escapeHtml(member.status)}</td></tr>`).join("") || '<tr><td colspan="4">No staff logins yet.</td></tr>';
+  }
+  function renderStaffPayments() {
+    const select = $("#stq-staff-payment-staff"), label = $("#stq-staff-payment-staff-label"), body = $("#stq-staff-payments-body"), summary = $("#stq-staff-payment-summary"), org = $("#stq-organization").value;
+    const selectedOrganization = (currentUser?.organizations || []).find((item) => String(item.id) === String(org));
+    const owner = selectedOrganization?.role_key === "owner";
+    const people = owner ? staff.filter((member) => member.status === "active") : [{ user_id: currentUser.id, display_name: "My login", user_login: "" }];
+    select.innerHTML = people.map((member) => `<option value="${Number(member.user_id)}">${escapeHtml(member.display_name)}${member.user_login ? ` · ${escapeHtml(member.user_login)}` : ""}</option>`).join("");
+    label.hidden = !owner;
+    const totals = new Map();
+    staffPayments.forEach((payment) => totals.set(payment.staff_name || "Staff", (totals.get(payment.staff_name || "Staff") || 0) + Number(payment.amount || 0)));
+    summary.innerHTML = [...totals.entries()].map(([name, amount]) => `<span><strong>₹${Number(amount).toFixed(2)}</strong>${escapeHtml(name)} this period</span>`).join("") || '<span><strong>₹0</strong>No staff payments recorded</span>';
+    body.innerHTML = staffPayments.map((payment) => `<tr><td>${escapeHtml(payment.payment_date)}</td><td>${escapeHtml(payment.staff_name)}</td><td>${escapeHtml(payment.payment_type)}</td><td>₹${Number(payment.amount || 0).toFixed(2)}</td><td>${escapeHtml(payment.recorded_by_name || payment.staff_name)}</td></tr>`).join("") || '<tr><td colspan="5">No staff payments recorded yet.</td></tr>';
   }
   function renderBusinessTools() {
     $("#stq-purchase-supplier").innerHTML =
       '<option value="">No supplier selected</option>' +
       suppliers.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}${s.phone ? " · " + escapeHtml(s.phone) : ""}</option>`).join("");
-    const outstanding = new Map();
-    udhari.forEach((e) => {
-      const key = String(e.customer_id), amount = Number(e.amount || 0);
-      outstanding.set(key, (outstanding.get(key) || 0) + (e.entry_type === "payment" ? -amount : amount));
-    });
     const rows = [
       ...udhari.slice(0, 8).map((e) => ({
         type: e.entry_type === "payment" ? "Udhari payment" : "Udhari credit",
         person: e.customer_name || "Customer",
         amount: `${e.entry_type === "payment" ? "−" : "+"}₹${Number(e.amount || 0).toFixed(2)}`,
-        status: `Balance ₹${Number(outstanding.get(String(e.customer_id)) || 0).toFixed(2)}`,
+        status: `${e.customer_balance == null ? "Balance unavailable" : `Balance ₹${Number(e.customer_balance).toFixed(2)}`}${e.created_by_name ? ` · By ${e.created_by_name}` : ""}`,
+        entryId: e.id,
       })),
       ...purchases.slice(0, 8).map((p) => ({
         type: "Supplier purchase",
         person: p.supplier_name || "Supplier",
         amount: `₹${Number(p.amount || 0).toFixed(2)}`,
-        status: `${p.status} · due ₹${Math.max(0, Number(p.amount || 0) - Number(p.paid_amount || 0)).toFixed(2)}`,
+        status: `${p.status} · due ₹${Math.max(0, Number(p.amount || 0) - Number(p.paid_amount || 0)).toFixed(2)}${p.created_by_name ? ` · By ${p.created_by_name}` : ""}`,
       })),
     ];
     $("#stq-business-ledger").innerHTML = rows
-      .map((r) => `<tr><td>${escapeHtml(r.type)}</td><td>${escapeHtml(r.person)}</td><td>${escapeHtml(r.amount)}</td><td>${escapeHtml(r.status)}</td></tr>`)
+      .map((r) => `<tr><td>${escapeHtml(r.type)}</td><td>${escapeHtml(r.person)}</td><td>${escapeHtml(r.amount)}</td><td>${escapeHtml(r.status)}${r.entryId ? ` <button type="button" class="stq-button stq-secondary" data-whatsapp-entry="${Number(r.entryId)}">WhatsApp draft</button>` : ""}</td></tr>`)
       .join("") || '<tr><td colspan="4">No udhari or supplier purchases yet.</td></tr>';
     $("#stq-sync-status").textContent = navigator.onLine ? "● Synced" : "● Offline — changes wait";
   }
+  function openUdhariDraft(entry) {
+    const raw = String(entry.customer_phone || "").trim(), digits = raw.replace(/\D/g, "");
+    const phone = digits.length === 10 ? `91${digits}` : digits;
+    if (!/^\d{11,15}$/.test(phone) || (!raw.startsWith("+") && digits.length !== 10 && !(digits.length === 12 && digits.startsWith("91")))) { message("Add a valid customer WhatsApp number including country code.", true); return; }
+    if (entry.customer_balance == null || !Number.isFinite(Number(entry.customer_balance))) { message("Balance unavailable. Refresh after updating the server.", true); return; }
+    const balance = Number(entry.customer_balance);
+    if (balance <= 0) { message("This customer has no outstanding balance in this store.", true); return; }
+    const store = $("#stq-store").selectedOptions[0]?.textContent || "our store";
+    const text = `Hello ${entry.customer_name || "Customer"}, your outstanding balance at ${store} is ₹${balance.toFixed(2)}. Please contact the store for details. Thank you.`;
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+  }
+  $("#stq-business-ledger").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-whatsapp-entry]");
+    if (!button) return;
+    const entry = udhari.find((e) => String(e.id) === button.dataset.whatsappEntry);
+    if (entry) openUdhariDraft(entry);
+  });
   function renderIntelligence(byId) {
     const sold = new Map();
     movements.forEach((m) => {
@@ -364,6 +433,7 @@
     }
     const product = products.find((item) => String(item.barcode || "") === barcode);
     if (!product) {
+      lastHardwareBarcode = "";
       const barcodeField = document.querySelector('#stq-product-form [name="barcode"]'),
         nameField = document.querySelector('#stq-product-form [name="name"]');
       barcodeField.value = barcode;
@@ -393,6 +463,10 @@
   hardwareInput.addEventListener("input", () => {
     if (/[\r\n\t]/.test(hardwareInput.value)) acceptHardwareBarcode(hardwareInput.value);
   });
+  // A manual selection or change of movement starts a new scan batch.
+  $("#stq-movement-product").addEventListener("change", () => { lastHardwareBarcode = ""; });
+  $("#stq-movement-type").addEventListener("change", () => { lastHardwareBarcode = ""; });
+  $("#stq-store").addEventListener("change", () => { lastHardwareBarcode = ""; });
   $("#stq-organization-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const button = e.submitter;
@@ -465,6 +539,17 @@
       data.product_id = Number(data.product_id);
       data.store_id = Number($("#stq-store").value);
       data.quantity = Number(data.quantity);
+      if (!Number.isFinite(data.quantity) || data.quantity <= 0)
+        throw new Error("Enter a quantity greater than zero. Decimal values like 0.5 kg are allowed.");
+      const productBalance = balances.find((item) => Number(item.product_id) === data.product_id);
+      const available = Number(productBalance?.quantity || 0);
+      if (data.movement_type === "stock_out" && data.quantity > available) {
+        const shortage = data.quantity - Math.max(available, 0);
+        const product = products.find((item) => Number(item.id) === data.product_id);
+        const ok = window.confirm(`Only ${available} ${unitLabel(product?.unit)} are in stock. This stock-out needs ${data.quantity}, so ${shortage} ${unitLabel(product?.unit)} will be recorded as a shortage.\n\nContinue and save this owner-visible shortage record?`);
+        if (!ok) return;
+        data.allow_shortage = true;
+      }
       await api(
         `organizations/${$("#stq-organization").value}/stock-movements`,
         {
@@ -473,6 +558,8 @@
           body: JSON.stringify(data),
         },
       );
+      // Never carry a previous batch into the next saved movement.
+      lastHardwareBarcode = "";
       message("Stock movement recorded.");
       await refresh();
     } catch (err) {
@@ -481,18 +568,32 @@
       button.disabled = false;
     }
   });
+  $("#stq-udhari-customer").addEventListener("change", (e) => {
+    const form = $("#stq-udhari-form");
+    form.elements.customer_name.required = !e.target.value;
+    form.elements.customer_name.disabled = !!e.target.value;
+    form.elements.customer_phone.disabled = !!e.target.value;
+  });
   $("#stq-udhari-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const button = e.submitter;
     button.disabled = true;
     try {
       const data = formObject(e.target);
+      if (data.entry_type === "payment" && !data.customer_id) {
+        throw new Error("Select an existing customer to record a payment.");
+      }
       data.store_id = Number($("#stq-store").value);
       data.amount = Number(data.amount);
-      await api(`organizations/${$("#stq-organization").value}/udhari`, { method: "POST", body: JSON.stringify(data) });
+      if (data.entry_type === "credit" && !data.customer_id && !String(data.customer_phone || "").trim()) throw new Error("Ask for the customer's WhatsApp number before saving Udhari.");
+      const created = await api(`organizations/${$("#stq-organization").value}/udhari`, { method: "POST", body: JSON.stringify(data) });
       e.target.reset();
-      message("Udhari entry saved.");
+      $("#stq-udhari-customer").dispatchEvent(new Event("change"));
       await refresh();
+      if (created.entry_type === "credit" && created.customer_phone) {
+        message("Udhari saved. Opening a WhatsApp reminder—review it and tap Send yourself.");
+        openUdhariDraft(created);
+      } else message("Udhari entry saved.");
     } catch (err) { message(err.message, true); } finally { button.disabled = false; }
   });
   $("#stq-supplier-form").addEventListener("submit", async (e) => {
@@ -522,6 +623,38 @@
       await refresh();
     } catch (err) { message(err.message, true); } finally { button.disabled = false; }
   });
+  $("#stq-staff-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = e.submitter;
+    button.disabled = true;
+    try {
+      const data = formObject(e.target);
+      data.username = String(data.username || "").trim().replace(/\s+/g, "");
+      data.username = data.username.toLowerCase();
+      await api(`organizations/${$("#stq-organization").value}/members`, { method: "POST", body: JSON.stringify({ ...data, default_store_id: Number($("#stq-store").value) }) });
+      e.target.reset();
+      message("Staff login created. Give the user their own User ID and password privately.");
+      await refresh();
+    } catch (err) { message(err.message, true); } finally { button.disabled = false; }
+  });
+  $("#stq-staff-payment-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = e.submitter;
+    button.disabled = true;
+    try {
+      const data = formObject(e.target);
+      data.staff_user_id = Number(data.staff_user_id || 0);
+      data.amount = Number(data.amount);
+      if (!Number.isFinite(data.amount) || data.amount <= 0) throw new Error("Enter an amount greater than zero.");
+      if (!data.payment_date) delete data.payment_date;
+      data.store_id = Number($("#stq-store").value);
+      await api(`organizations/${$("#stq-organization").value}/staff-payments`, { method: "POST", body: JSON.stringify(data) });
+      e.target.reset();
+      message("Staff payment saved with today’s date when no date is selected.");
+      await refresh();
+    } catch (err) { message(err.message, true); } finally { button.disabled = false; }
+  });
+  $("#stq-staff-payment-month").addEventListener("change", () => refresh());
   document.querySelectorAll("[data-export]").forEach((button) => button.addEventListener("click", async () => {
     try {
       const kind = button.dataset.export, data = await api(`organizations/${$("#stq-organization").value}/exports/${kind}?store_id=${$("#stq-store").value}`),
@@ -532,7 +665,8 @@
   }));
   $("#stq-language").addEventListener("change", (e) => {
     localStorage.setItem("stoqenta_language", e.target.value);
-    message("Language preference saved. Full translations will use this setting.");
+    window.StoqentaLanguage?.apply(e.target.value);
+    message(e.target.value === "en" ? "Language changed." : "Language changed. More screens will follow your selected language.");
   });
   $("#stq-billing-button").addEventListener("click", openBilling);
   $("#stq-billing-cycle")?.addEventListener("change", renderBilling);

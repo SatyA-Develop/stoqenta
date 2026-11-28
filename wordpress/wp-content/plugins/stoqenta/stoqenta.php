@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Stoqenta Core
  * Description: Multi-tenant inventory intelligence foundation for Stoqenta.
- * Version: 0.8.23
+ * Version: 0.8.29
  * Requires at least: 6.5
  * Requires PHP: 8.1
  * Author: Stoqenta
@@ -15,7 +15,7 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
-define('STOQENTA_VERSION', '0.8.23');
+define('STOQENTA_VERSION', '0.8.29');
 define('STOQENTA_PLUGIN_FILE', __FILE__);
 define('STOQENTA_PLUGIN_DIR', plugin_dir_path(__FILE__));
 
@@ -32,6 +32,7 @@ require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-admin-app.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-frontend-app.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-marketing-site.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-auth-service.php';
+require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-google-oauth-service.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-email-verification-service.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-registration-service.php';
 require_once STOQENTA_PLUGIN_DIR . 'includes/class-stoqenta-auth-rest-controller.php';

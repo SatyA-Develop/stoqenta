@@ -18,6 +18,8 @@ export interface LocalMovement {
   sessionId: string | null;
   movementType: MovementType;
   quantityDelta: number;
+  /** True only after the user explicitly approves a stock-out shortage. */
+  shortageOverride?: boolean;
   reversesMovementId: string | null;
   localCreatedAt: string;
   syncStatus: SyncStatus;

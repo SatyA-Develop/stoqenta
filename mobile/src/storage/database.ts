@@ -14,6 +14,12 @@ export async function openLocalDatabase(): Promise<LocalDatabase> {
   const database = await SQLite.openDatabaseAsync('stoqenta.db');
   await database.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   for (const statement of schemaStatements) await database.execAsync(statement);
+  // Existing installations need this explicit migration because CREATE TABLE IF
+  // NOT EXISTS does not add new columns to their already-created queue table.
+  const movementColumns = await database.getAllAsync<{ name: string }>('PRAGMA table_info(local_movements)');
+  if (!movementColumns.some((column) => column.name === 'shortage_override')) {
+    await database.execAsync('ALTER TABLE local_movements ADD COLUMN shortage_override INTEGER NOT NULL DEFAULT 0');
+  }
   await database.runAsync(
     'INSERT OR IGNORE INTO local_schema_migrations (version, applied_at) VALUES (?, ?)',
     LOCAL_SCHEMA_VERSION,

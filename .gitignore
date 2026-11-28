@@ -13,5 +13,16 @@ wordpress/wp-config.php
 wordpress/wp-content/uploads/
 wordpress/wp-content/plugins/stoqenta/downloads/
 desktop/release-*/
+desktop/dist-*/
 mobile/build-hold/
+mobile/.expo-verify/
+mobile/test-artifacts/
 release/
+*-current.png
+stock-in*.png
+udhari.png
+whatsapp-draft.png
+android-*.png
+android-*.xml
+deploy-live-*.ps1
+deploy-live-*.json

@@ -47,6 +47,7 @@ final class Inventory_Service
             'organization_id' => $organization_id, 'store_id' => $store_id, 'product_id' => $product_id,
             'variant_id' => $variant_id, 'movement_type' => $type, 'quantity' => $quantity,
             'reason' => (string) ($input['reason'] ?? ''),
+            'allow_shortage' => ! empty($input['allow_shortage']),
             'reference_type' => (string) ($input['reference_type'] ?? ''),
             'reference_id' => (string) ($input['reference_id'] ?? ''),
         )) ?: '');
@@ -94,9 +95,15 @@ final class Inventory_Service
             $before = (float) $balance['quantity'];
             $after = $before + (float) $delta;
             $is_counter_sale = in_array($type, array('stock_out', 'sale'), true);
-            $allow_negative = $is_counter_sale || (bool) get_option('stoqenta_allow_negative_inventory', false);
+            $shortage_override = $is_counter_sale && ! empty($input['allow_shortage']);
+            $allow_negative = $shortage_override || (bool) get_option('stoqenta_allow_negative_inventory', false);
             if (! $allow_negative && $after < 0) {
                 throw new RuntimeException('insufficient_stock');
+            }
+            $reason = sanitize_text_field((string) ($input['reason'] ?? ''));
+            if ($after < 0 && $shortage_override) {
+                $shortage_note = sprintf('Shortage approved: available %s, requested %s, shortage %s.', $this->format($before), $this->format($quantity), $this->format(abs($after)));
+                $reason = trim($reason ? $reason . ' ' . $shortage_note : $shortage_note);
             }
             $movement_uuid = wp_generate_uuid4();
             if (false === $wpdb->insert($t['stock_movements'], array(
@@ -104,7 +111,7 @@ final class Inventory_Service
                 'store_id' => $store_id, 'product_id' => $product_id, 'variant_id' => $variant_id,
                 'movement_type' => $type, 'quantity_delta' => $delta,
                 'quantity_before' => $this->format($before), 'quantity_after' => $this->format($after),
-                'reason' => sanitize_text_field((string) ($input['reason'] ?? '')),
+                'reason' => $reason,
                 'reference_type' => sanitize_key((string) ($input['reference_type'] ?? '')),
                 'reference_id' => sanitize_text_field((string) ($input['reference_id'] ?? '')),
                 'created_by' => $user_id, 'movement_date' => $now, 'created_at' => $now,
@@ -120,7 +127,7 @@ final class Inventory_Service
                 'organization_id' => $organization_id, 'store_id' => $store_id, 'user_id' => $user_id,
                 'action' => 'inventory.movement_recorded', 'entity_type' => 'stock_movement', 'entity_id' => $movement_uuid,
                 'before_data' => wp_json_encode(array('quantity' => $this->format($before))),
-                'after_data' => wp_json_encode(array('quantity' => $this->format($after), 'delta' => $delta, 'type' => $type)),
+                'after_data' => wp_json_encode(array('quantity' => $this->format($after), 'delta' => $delta, 'type' => $type, 'shortage_override' => $after < 0 && $shortage_override, 'shortage_units' => $after < 0 ? $this->format(abs($after)) : '0.0000')),
                 'ip_address' => sanitize_text_field((string) ($_SERVER['REMOTE_ADDR'] ?? '')),
                 'user_agent' => substr(sanitize_text_field((string) ($_SERVER['HTTP_USER_AGENT'] ?? '')), 0, 500),
                 'created_at' => $now,
@@ -134,6 +141,7 @@ final class Inventory_Service
                 'quantity_before' => $this->format($before), 'quantity_after' => $this->format($after),
                 'stock_discrepancy' => $after < 0,
                 'discrepancy_units' => $after < 0 ? $this->format(abs($after)) : '0.0000',
+                'shortage_override' => $after < 0 && $shortage_override,
             );
             $body = wp_json_encode($result);
             if (false === $body || false === $wpdb->update($t['idempotency_keys'], array(

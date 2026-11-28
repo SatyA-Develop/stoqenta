@@ -25,9 +25,7 @@ final class Access
 
     public static function can(int $user_id, int $organization_id, string $permission): bool
     {
-        if (user_can($user_id, 'stoqenta_platform_admin')) {
-            return true;
-        }
+        $platform_admin = user_can($user_id, 'stoqenta_platform_admin');
 
         global $wpdb;
         $t = Database::tables();
@@ -41,7 +39,7 @@ final class Access
             $permission
         ));
 
-        if ('1' !== (string) $found) {
+        if (! $platform_admin && '1' !== (string) $found) {
             return false;
         }
 

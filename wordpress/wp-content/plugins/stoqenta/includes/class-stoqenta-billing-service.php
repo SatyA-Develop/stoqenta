@@ -10,8 +10,8 @@ use WP_Error;
 final class Billing_Service
 {
     public const INTRO_PRICE_PAISE = 100;
-    public const MONTHLY_PRICE_PAISE = 29900;
-    public const YEARLY_PRICE_PAISE = 298800;
+    public const MONTHLY_PRICE_PAISE = 49900;
+    public const YEARLY_PRICE_PAISE = 499900;
     public const TRIAL_DAYS = 21;
     public const GRACE_DAYS = 7;
 
@@ -21,6 +21,15 @@ final class Billing_Service
         $organization = $this->organization($organization_id);
         $settings = $this->settings($organization);
         $created = strtotime((string) $organization['created_at']) ?: time();
+        $intro_paid = 'paid' === sanitize_key((string) ($settings['intro_payment_status'] ?? 'pending'));
+        // Businesses created before the ₹1 intro gate was enforced may already
+        // have real inventory/credit history but no intro-payment flag. They
+        // must move to the normal subscription plan, never start a second intro.
+        if (! $intro_paid && $this->has_legacy_business_history($organization_id)) {
+            $intro_paid = true;
+        }
+        // The 21-day clock begins only once the ₹1 intro payment is confirmed.
+        // Registration alone must never create usable inventory access.
         $trial_start = strtotime((string) ($settings['trial_started_at'] ?? '')) ?: $created;
         $trial_end = strtotime((string) ($settings['trial_ends_at'] ?? '')) ?: ($trial_start + self::TRIAL_DAYS * DAY_IN_SECONDS);
         $now = time();
@@ -30,7 +39,9 @@ final class Billing_Service
         $entitlement_end = max($trial_end, $period_end);
         $grace_end = $entitlement_end + self::GRACE_DAYS * DAY_IN_SECONDS;
 
-        if ($paid_status && (0 === $period_end || $period_end > $now)) {
+        if (! $intro_paid) {
+            $status = 'intro_payment_required';
+        } elseif ($paid_status && (0 === $period_end || $period_end > $now)) {
             $status = 'active';
         } elseif ($trial_end > $now) {
             $status = 'trialing';
@@ -40,7 +51,17 @@ final class Billing_Service
             $status = 'payment_required';
         }
 
-        $access_allowed = 'payment_required' !== $status;
+        $access_allowed = in_array($status, array('trialing', 'active', 'grace_period'), true);
+        $notice = '';
+        if ('intro_payment_required' === $status) {
+            $notice = 'Pay ₹1 to activate your complete 21-day Stoqenta intro. Your business records cannot be created until payment is confirmed.';
+        } elseif ('grace_period' === $status) {
+            $notice = sprintf('Payment is due. Inventory updates remain available for %d more day(s).', max(0, (int) ceil(($grace_end - $now) / DAY_IN_SECONDS)));
+        } elseif ('payment_required' === $status) {
+            $notice = 'The 7-day payment notice period has ended. Subscribe to resume inventory updates.';
+        } elseif ('trialing' === $status) {
+            $notice = sprintf('Your ₹1 intro access has %d day(s) remaining; we will inform you before ₹499/month or ₹4,999/year becomes due.', max(0, (int) ceil(($trial_end - $now) / DAY_IN_SECONDS)));
+        }
 
         return array(
             'plan_name' => 'Stoqenta',
@@ -55,14 +76,12 @@ final class Billing_Service
             'payment_due' => in_array($status, array('grace_period', 'payment_required'), true),
             'intro_price' => array('amount' => self::INTRO_PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹1', 'interval' => 'first_21_days'),
             'intro_payment_status' => sanitize_key((string) ($settings['intro_payment_status'] ?? 'pending')),
-            'intro_payment_paid' => 'paid' === sanitize_key((string) ($settings['intro_payment_status'] ?? 'pending')),
-            'notice' => 'grace_period' === $status
-                ? sprintf('Payment is due. Inventory updates remain available for %d more day(s).', max(0, (int) ceil(($grace_end - $now) / DAY_IN_SECONDS)))
-                : ('payment_required' === $status ? 'The 7-day payment notice period has ended. Subscribe to resume inventory updates.' : ('trialing' === $status ? sprintf('Your ₹1 intro access has %d day(s) remaining; we will inform you before ₹299/month or ₹2,988/year becomes due.', max(0, (int) ceil(($trial_end - $now) / DAY_IN_SECONDS))) : '')),
-            'price' => array('amount' => self::MONTHLY_PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹299', 'interval' => 'month'),
+            'intro_payment_paid' => $intro_paid,
+            'notice' => $notice,
+            'price' => array('amount' => self::MONTHLY_PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹499', 'interval' => 'month'),
             'plans' => array(
-                'monthly' => array('amount' => self::MONTHLY_PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹299', 'interval' => 'month', 'label' => 'Monthly', 'saving' => ''),
-                'yearly' => array('amount' => self::YEARLY_PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹2,988', 'effective_monthly' => '₹249', 'interval' => 'year', 'label' => 'Yearly', 'saving' => 'Save ₹600 every year'),
+                'monthly' => array('amount' => self::MONTHLY_PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹499', 'interval' => 'month', 'label' => 'Monthly', 'saving' => ''),
+                'yearly' => array('amount' => self::YEARLY_PRICE_PAISE, 'currency' => 'INR', 'formatted' => '₹4,999', 'effective_monthly' => '₹417', 'interval' => 'year', 'label' => 'Yearly', 'saving' => 'Save ₹989 every year'),
             ),
             'gateway' => 'razorpay',
             'gateway_configured' => $this->configured(),
@@ -76,6 +95,19 @@ final class Billing_Service
         return (bool) ($this->summary($organization_id)['access_allowed'] ?? false);
     }
 
+    private function has_legacy_business_history(int $organization_id): bool
+    {
+        global $wpdb;
+        $tables = Database::tables();
+        foreach (array('stock_movements', 'purchases', 'udhari_entries') as $key) {
+            $table = $tables[$key] ?? '';
+            if ($table && $wpdb->get_var($wpdb->prepare("SELECT 1 FROM $table WHERE organization_id=%d LIMIT 1", $organization_id))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** @return array<string,mixed> */
     public function create_checkout(int $organization_id, int $user_id, string $billing_cycle = 'monthly'): array
     {
@@ -85,13 +117,24 @@ final class Billing_Service
         }
         $organization = $this->organization($organization_id);
         $settings = $this->settings($organization);
-        if (! empty($settings['razorpay_subscription_id'])) {
-            return array_merge($this->summary($organization_id), array('checkout_url' => (string) ($settings['razorpay_checkout_url'] ?? '')));
-        }
-
         $summary = $this->summary($organization_id);
-        if ('trialing' === $summary['status']) {
+        if (! $summary['intro_payment_paid']) {
             return $this->create_intro_checkout($organization_id, $user_id);
+        }
+        // A stale or cancelled subscription must never trap an expired intro
+        // account on an old Razorpay link. Reuse a checkout only while it is
+        // still genuinely actionable; otherwise create a fresh paid plan.
+        $existing_status = sanitize_key((string) ($settings['subscription_status'] ?? ''));
+        $existing_url = esc_url_raw((string) ($settings['razorpay_checkout_url'] ?? ''));
+        if (! empty($settings['razorpay_subscription_id'])
+            && '' !== $existing_url
+            && in_array($existing_status, array('created', 'pending', 'authenticated', 'active'), true)
+            && 'payment_required' !== $summary['status']) {
+            return array_merge($summary, array('checkout_url' => $existing_url));
+        }
+        if (! empty($settings['razorpay_subscription_id'])) {
+            unset($settings['razorpay_subscription_id'], $settings['razorpay_checkout_url'], $settings['subscription_status'], $settings['subscription_current_period_end']);
+            $this->save_settings($organization_id, $settings);
         }
         $start_at = max(time() + 300, strtotime((string) $summary['trial_ends_at']) ?: time() + 300);
         $response = wp_remote_post('https://api.razorpay.com/v1/subscriptions', array(
@@ -187,6 +230,10 @@ final class Billing_Service
                 $settings = $this->settings($organization);
                 $settings['intro_payment_link_id'] = sanitize_text_field((string) ($payment_link['id'] ?? ''));
                 $settings['intro_payment_status'] = sanitize_key((string) ($payment_link['status'] ?? 'created'));
+                if ('paid' === $settings['intro_payment_status']) {
+                    $settings['trial_started_at'] = gmdate('c');
+                    $settings['trial_ends_at'] = gmdate('c', time() + self::TRIAL_DAYS * DAY_IN_SECONDS);
+                }
                 $settings['intro_payment_checkout_url'] = esc_url_raw((string) ($payment_link['short_url'] ?? ($settings['intro_payment_checkout_url'] ?? '')));
                 $this->save_settings($organization_id, $settings);
             }

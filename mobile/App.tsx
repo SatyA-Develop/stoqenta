@@ -9,7 +9,9 @@ import {
   Pressable,
   RefreshControl,
   SafeAreaView,
+  Share,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -21,6 +23,8 @@ import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import * as Haptics from "expo-haptics";
 import * as Notifications from "expo-notifications";
+import * as WebBrowser from "expo-web-browser";
+import * as Google from "expo-auth-session/providers/google";
 import { useAudioPlayer } from "expo-audio";
 import {
   CameraView,
@@ -35,6 +39,7 @@ import {
   isUsableHardwareBarcode,
   normalizeHardwareBarcode,
 } from "./src/scanner/hardwareScanner";
+import { languageLabels, t, type AppLanguage } from "./src/i18n";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -44,6 +49,8 @@ Notifications.setNotificationHandler({
     shouldSetBadge: false,
   }),
 });
+
+WebBrowser.maybeCompleteAuthSession();
 
 const growthUi = StyleSheet.create({
   panel: {
@@ -130,15 +137,47 @@ const API = (
   process.env.EXPO_PUBLIC_STOQENTA_API_URL ??
   "https://stoqenta.com/wp-json/stoqenta/v1/"
 ).replace(/\/?$/, "/");
+const GOOGLE_ANDROID_CLIENT_ID =
+  "411924217898-kess832hj34lfib4e234126vdcgualg0.apps.googleusercontent.com";
 type Screen = "loading" | "welcome" | "register" | "login" | "ready";
 type Category = { id: number; name: string };
-type Organization = { id: number; name: string; default_store_id: number };
+type Organization = { id: number; name: string; default_store_id: number; role_key?: string };
+type CurrentUser = { id: number; organizations: Organization[]; mobile?: string };
 type Store = { id: number; name: string };
+type WorkspaceTab = "home" | "stock" | "business" | "reports" | "account";
+type Customer = { id: number; name: string; phone?: string };
+type Supplier = { id: number; name: string; phone?: string; gstin?: string };
+type UdhariEntry = {
+  id: number;
+  customer_id: number;
+  customer_name?: string;
+  customer_phone?: string;
+  customer_balance?: number | string;
+  entry_type: "credit" | "payment";
+  amount: number;
+  due_date?: string;
+  note?: string;
+  created_at?: string;
+  created_by_name?: string;
+};
+type Purchase = {
+  id: number;
+  supplier_id?: number;
+  supplier_name?: string;
+  supplier_phone?: string;
+  bill_number?: string;
+  amount: number;
+  paid_amount: number;
+  due_date?: string;
+  purchase_date?: string;
+  created_by_name?: string;
+};
 type Product = {
   id: number;
   name: string;
   sku?: string;
   barcode?: string;
+  unit?: string | undefined;
   minimum_stock: number;
 };
 type Balance = { product_id: number; quantity: number };
@@ -152,12 +191,17 @@ type Movement = {
   quantity_after: number;
   reason?: string;
   movement_date: string;
+  created_by_name?: string;
 };
+type StaffMember = { user_id: number; user_login: string; display_name: string; role_key: "owner" | "manager" | "cashier"; status: "active" | "inactive"; default_store_id?: number };
+type StaffPayment = { id: number; staff_user_id: number; staff_name?: string; payment_type: "advance" | "salary" | "other"; amount: number; payment_date: string; note?: string; recorded_by_name?: string };
 type StockConfirmation = {
   product: string;
   quantity: number;
   movementType: "stock_in" | "stock_out";
+  synced: boolean;
   barcodeLinked?: boolean;
+  unit?: string | undefined;
 };
 type Subscription = {
   status: string;
@@ -179,9 +223,42 @@ type Subscription = {
   gateway_configured: boolean;
   will_auto_renew: boolean;
 };
-type ScannedProduct = { id: number; name: string };
+type ScannedProduct = { id: number; name: string; unit?: string | undefined };
 type SetupMode = "business" | "store" | null;
 type AppNotice = { tone: "success" | "warning" | "info"; title: string; copy: string };
+function SearchChoices({ label, query, onQuery, choices, selectedId, onSelect, placeholder, incomplete = false }: { label: string; query: string; onQuery: (value: string) => void; choices: { id: number; name: string; detail?: string | undefined }[]; selectedId: number | null; onSelect: (id: number) => void; placeholder: string; incomplete?: boolean }) {
+  const matches = choices.filter((item) => `${item.name} ${item.detail ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const selected = choices.find((item) => Number(item.id) === selectedId);
+  return <View><Field label={label} value={query} onChangeText={onQuery} placeholder={placeholder} />
+    {selected && <Text style={workspaceUi.choiceSelected}>Selected: {selected.name}</Text>}
+    {matches.slice(0, 6).map((item) => <Pressable key={String(item.id)} accessibilityRole="button" onPress={() => onSelect(Number(item.id))} style={[workspaceUi.choiceRow, selectedId === Number(item.id) && workspaceUi.choiceRowActive]}><Text style={workspaceUi.choiceName}>{item.name}</Text>{!!item.detail && <Text style={workspaceUi.choiceDetail}>{item.detail}</Text>}</Pressable>)}
+    {matches.length > 6 && <Text style={workspaceUi.choiceHint}>Type more to narrow the list.</Text>}
+    {query.trim() && !matches.length && <Text style={workspaceUi.choiceHint}>{incomplete ? "Search may be incomplete." : "No match found."}</Text>}
+  </View>;
+}
+const PRODUCT_UNITS = [
+  { value: "unit", label: "Unit" },
+  { value: "piece", label: "Piece" },
+  { value: "packet", label: "Packet" },
+  { value: "kg", label: "Kg" },
+  { value: "g", label: "Gram" },
+  { value: "liter", label: "Litre" },
+  { value: "ml", label: "ML" },
+  { value: "box", label: "Box" },
+  { value: "carton", label: "Carton" },
+  { value: "dozen", label: "Dozen" },
+];
+const unitLabel = (unit?: string) =>
+  PRODUCT_UNITS.find((item) => item.value === unit)?.label ?? unit ?? "Unit";
+const sanitizeDecimalInput = (value: string) => {
+  const cleaned = value.replace(/[^0-9.]/g, "");
+  const [whole = "", ...rest] = cleaned.split(".");
+  return `${whole.slice(0, 6)}${rest.length ? `.${rest.join("").slice(0, 4)}` : ""}`;
+};
+const parsePositiveQuantity = (value: string | number) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+};
 
 export default function App() {
   const client = useMemo(() => new AuthClient(API), []),
@@ -194,6 +271,13 @@ export default function App() {
     [otpOpen, setOtpOpen] = useState(false),
     [otpCode, setOtpCode] = useState(""),
     [developmentCode, setDevelopmentCode] = useState("");
+  const [googleRequest, googleResponse, promptGoogle] =
+    Google.useIdTokenAuthRequest({
+      androidClientId: GOOGLE_ANDROID_CLIENT_ID,
+      selectAccount: true,
+    });
+  const [language, setLanguage] = useState<AppLanguage>("en");
+  const [categoryQuery, setCategoryQuery] = useState("");
   const [form, setForm] = useState({
       owner_name: "",
       business_name: "",
@@ -201,7 +285,8 @@ export default function App() {
       email: "",
       mobile: "",
       password: "",
-      business_category_id: 1,
+      business_category_id: 0,
+      business_category_other: "",
       country_code: "IN",
     }),
     [confirmPassword, setConfirmPassword] = useState(""),
@@ -216,7 +301,6 @@ export default function App() {
         items = Array.isArray(data.items) ? data.items : [];
       if (!items.length) throw new Error("No categories available");
       setCategories(items);
-      setForm((f) => ({ ...f, business_category_id: Number(items[0].id) }));
     } catch {
       setCategories([]);
       setCategoryError(true);
@@ -226,6 +310,11 @@ export default function App() {
   };
   useEffect(() => {
     loadCategories();
+    SecureStore.getItemAsync("stoqenta.language")
+      .then((saved) => {
+        if (saved === "en" || saved === "hi" || saved === "or") setLanguage(saved);
+      })
+      .catch(() => undefined);
     client
       .restoreDailySession()
       .then((restored) => setScreen(restored ? "ready" : "welcome"));
@@ -274,8 +363,12 @@ export default function App() {
   }, [screen, client]);
   const update = (key: string, value: string | number) =>
     setForm((current) => ({ ...current, [key]: value }));
+  const selectLanguage = (next: AppLanguage) => {
+    setLanguage(next);
+    SecureStore.setItemAsync("stoqenta.language", next).catch(() => undefined);
+  };
   const register = async () => {
-    if (!categories.length) {
+    if (!categories.length || !form.business_category_id) {
       Alert.alert(
         "Choose a business category",
         "Connect to the Stoqenta server and load the business categories before registering.",
@@ -287,6 +380,10 @@ export default function App() {
         "Passwords do not match",
         "Enter the same password in both password fields.",
       );
+      return;
+    }
+    if (form.mobile.replace(/\D/g, "").length < 10) {
+      Alert.alert("Shop-owner number needed", "Enter the business owner's WhatsApp/mobile number so the account contact can be managed safely.");
       return;
     }
     if (
@@ -356,6 +453,36 @@ export default function App() {
       setBusy(false);
     }
   };
+  const googleLogin = async () => {
+    if (!googleRequest) {
+      Alert.alert("Google sign-in is loading", "Please wait a moment and try again.");
+      return;
+    }
+    try { await promptGoogle(); }
+    catch { Alert.alert("Google sign-in could not open", "Please try again."); }
+  };
+  useEffect(() => {
+    if (googleResponse?.type !== "success") return;
+    const idToken = googleResponse.params.id_token;
+    if (!idToken) {
+      Alert.alert("Google sign-in failed", "Google did not return a secure sign-in token. Please try again.");
+      return;
+    }
+    let cancelled = false;
+    const finish = async () => {
+      setBusy(true);
+      try {
+        let deviceId = await SecureStore.getItemAsync("stoqenta.device_id");
+        if (!deviceId) { deviceId = Crypto.randomUUID(); await SecureStore.setItemAsync("stoqenta.device_id", deviceId); }
+        await client.loginWithGoogle(idToken, deviceId, "Stoqenta mobile");
+        if (!cancelled) setScreen("ready");
+      } catch (e) {
+        if (!cancelled) Alert.alert("Google sign-in failed", e instanceof Error ? e.message : "Please try again.");
+      } finally { if (!cancelled) setBusy(false); }
+    };
+    finish();
+    return () => { cancelled = true; };
+  }, [googleResponse, client]);
   if (screen === "loading")
     return (
       <SafeAreaView style={s.page}>
@@ -376,6 +503,9 @@ export default function App() {
       <Welcome
         onRegister={() => setScreen("register")}
         onLogin={() => setScreen("login")}
+        onStaffLogin={() => setScreen("login")}
+        language={language}
+        onLanguage={selectLanguage}
       />
     );
   if (screen === "ready")
@@ -386,6 +516,8 @@ export default function App() {
           await client.logout();
           setScreen("welcome");
         }}
+        language={language}
+        onLanguage={selectLanguage}
       />
     );
   return (
@@ -398,37 +530,49 @@ export default function App() {
         nestedScrollEnabled
       >
         <Pressable onPress={() => setScreen("welcome")}>
-          <Text style={s.back}>← Back</Text>
+          <Text style={s.back}>{t(language, "back")}</Text>
         </Pressable>
         <Text style={s.kicker}>
           {screen === "register" ? "₹1 / 21-DAY INTRO" : "WELCOME BACK"}
         </Text>
         <Text style={s.formTitle}>
           {screen === "register"
-            ? "Create your business"
-            : "Log in to Stoqenta"}
+            ? t(language, "createBusiness")
+            : `${t(language, "login")} Stoqenta`}
         </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Continue with Google"
+          disabled={busy || !googleRequest}
+          onPress={googleLogin}
+          style={[s.googleButton, (busy || !googleRequest) && s.googleButtonDisabled]}
+        >
+          <Text style={s.googleButtonMark}>G</Text>
+          <Text style={s.googleButtonText}>Continue with Google</Text>
+        </Pressable>
+        <Text style={s.googleDivider}>or use your email</Text>
+        {screen === "login" && <Text style={s.passwordHint}>Owner: use email and password. Staff: use the User ID created by the owner and your own password.</Text>}
         {screen === "register" && (
           <>
             <Field
-              label="Owner name"
+              label={t(language, "ownerName")}
               value={form.owner_name}
               onChangeText={(v) => update("owner_name", v)}
             />
             <Field
-              label="Business name"
+              label={t(language, "businessName")}
               value={form.business_name}
               onChangeText={(v) => update("business_name", v)}
             />
             <Field
-              label="Main store name"
+              label={t(language, "storeName")}
               value={form.store_name}
               onChangeText={(v) => update("store_name", v)}
             />
           </>
         )}
         <Field
-          label="Email"
+          label={screen === "login" ? "Email or staff User ID" : t(language, "email")}
           value={form.email}
           onChangeText={(v) => update("email", v)}
           keyboardType="email-address"
@@ -436,14 +580,14 @@ export default function App() {
         />
         {screen === "register" && (
           <Field
-            label="Mobile"
+              label={t(language, "ownerMobile")}
             value={form.mobile}
             onChangeText={(v) => update("mobile", v)}
             keyboardType="phone-pad"
           />
         )}
         <PasswordField
-          label="Password"
+          label={t(language, "password")}
           value={form.password}
           onChangeText={(v) => update("password", v)}
           visible={showPasswords}
@@ -476,21 +620,9 @@ export default function App() {
                   <Text style={s.categoryRetry}>Tap to retry</Text>
                 </Pressable>
               ) : (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={s.categoryList}
-                >
-                  {categories.map((c) => (
-                    <Chip
-                      key={c.id}
-                      active={form.business_category_id === c.id}
-                      text={c.name}
-                      onPress={() => update("business_category_id", c.id)}
-                    />
-                  ))}
-                </ScrollView>
+                <SearchChoices label={t(language, "searchShopType")} query={categoryQuery} onQuery={(value) => { setCategoryQuery(value); update("business_category_id", 0); }} choices={categories} selectedId={Number(form.business_category_id)} onSelect={(id) => { update("business_category_id", id); setCategoryQuery(categories.find((c) => Number(c.id) === id)?.name ?? ""); }} placeholder="Grocery, chicken shop, pharmacy…" />
               )}
+              {categories.some((c) => Number(c.id) === Number(form.business_category_id) && c.name.toLowerCase() === "other") && <Field label={t(language, "otherShop")} value={form.business_category_other} onChangeText={(value) => update("business_category_other", value)} placeholder="Tell us about your shop" />}
             </View>
           </>
         )}
@@ -499,8 +631,8 @@ export default function App() {
             busy
               ? "Please wait…"
               : screen === "register"
-                ? "Verify email & create business"
-                : "Log in"
+                ? t(language, "verifyCreate")
+                : t(language, "login")
           }
           onPress={screen === "register" ? register : login}
           disabled={busy || (screen === "register" && !categories.length)}
@@ -673,7 +805,7 @@ function RegistrationSuccess({
           <View style={s.trialBadge}>
             <Text style={s.trialDot}>●</Text>
             <Text style={s.trialText}>
-              ₹1 for 21 days · then ₹299/month · 7-day notice
+              ₹1 for 21 days · then ₹499/month · 7-day notice
             </Text>
           </View>
           <Button text="Continue to login" onPress={onContinue} />
@@ -723,14 +855,15 @@ function StockSuccess({
             <Text style={stockSuccess.check}>✓</Text>
           </View>
           <Text style={stockSuccess.kicker}>
-            {isIn ? "STOCK RECEIVED" : "STOCK RELEASED"}
+            {confirmation.synced ? (isIn ? "STOCK RECEIVED" : "STOCK RELEASED") : "SAVED ON THIS PHONE"}
           </Text>
           <Text style={stockSuccess.title}>
-            {isIn ? "Inventory updated" : "Stock out recorded"}
+            {confirmation.synced ? (isIn ? "Inventory updated" : "Stock out recorded") : "Waiting to sync"}
           </Text>
           <Text style={stockSuccess.copy}>
-            The movement was saved and your live inventory balance has been
-            refreshed.
+            {confirmation.synced
+              ? "The movement was saved and your live inventory balance has been refreshed."
+              : "This movement is safely saved on this phone. It will appear on other devices after sync completes."}
           </Text>
           <View style={stockSuccess.receipt}>
             <View style={stockSuccess.productRow}>
@@ -761,7 +894,7 @@ function StockSuccess({
                 <Text style={stockSuccess.label}>QUANTITY</Text>
                 <Text style={stockSuccess.quantity}>
                   {isIn ? "+" : "−"}
-                  {confirmation.quantity}
+                  {confirmation.quantity} {unitLabel(confirmation.unit)}
                 </Text>
               </View>
             </View>
@@ -775,7 +908,7 @@ function StockSuccess({
           </View>
           <Button text="Done" onPress={onClose} />
           <Text style={stockSuccess.footnote}>
-            Synced securely with your Stoqenta workspace
+            {confirmation.synced ? "Synced securely with your Stoqenta workspace" : "Open Sync now when your connection is available"}
           </Text>
         </ScrollView>
       </View>
@@ -786,9 +919,15 @@ function StockSuccess({
 function Welcome({
   onRegister,
   onLogin,
+  onStaffLogin,
+  language,
+  onLanguage,
 }: {
   onRegister: () => void;
   onLogin: () => void;
+  onStaffLogin: () => void;
+  language: AppLanguage;
+  onLanguage: (language: AppLanguage) => void;
 }) {
   return (
     <SafeAreaView style={s.page}>
@@ -799,12 +938,47 @@ function Welcome({
         <Text style={s.copy}>
           Premium inventory intelligence for your phone, tablet, and desktop.
         </Text>
-        <Button text="Register your business" onPress={onRegister} />
+        <LanguagePicker language={language} onChange={onLanguage} compact />
+        <Button text={t(language, "registerBusiness")} onPress={onRegister} />
         <Pressable onPress={onLogin}>
-          <Text style={s.link}>I already have an account</Text>
+          <Text style={s.link}>{t(language, "alreadyAccount")}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Staff login" onPress={onStaffLogin}>
+          <Text style={s.link}>Staff login — use your User ID</Text>
         </Pressable>
       </View>
     </SafeAreaView>
+  );
+}
+
+function LanguagePicker({
+  language,
+  onChange,
+  compact = false,
+}: {
+  language: AppLanguage;
+  onChange: (language: AppLanguage) => void;
+  compact?: boolean;
+}) {
+  return (
+    <View style={[workspaceUi.languagePicker, compact && workspaceUi.languagePickerCompact]}>
+      <Text style={workspaceUi.languagePickerTitle}>{t(language, "chooseLanguage")}</Text>
+      <View style={workspaceUi.languagePickerRow}>
+        {(Object.keys(languageLabels) as AppLanguage[]).map((code) => (
+          <Pressable
+            key={code}
+            accessibilityRole="button"
+            accessibilityLabel={`${t(language, "language")}: ${languageLabels[code]}`}
+            accessibilityState={{ selected: language === code }}
+            onPress={() => onChange(code)}
+            style={[workspaceUi.languageChip, language === code && workspaceUi.languageChipActive]}
+          >
+            <Text style={[workspaceUi.languageChipText, language === code && workspaceUi.languageChipTextActive]}>{languageLabels[code]}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {!compact && <Text style={workspaceUi.languagePickerHint}>{t(language, "languageHelp")}</Text>}
+    </View>
   );
 }
 
@@ -826,6 +1000,9 @@ function WorkspaceSetup({
     [categories, setCategories] = useState<Category[]>([]),
     [category, setCategory] = useState<number | null>(null),
     [busy, setBusy] = useState(false);
+  const [categoryQuery, setCategoryQuery] = useState("");
+  const [categoryOther, setCategoryOther] = useState("");
+  const [ownerMobile, setOwnerMobile] = useState("");
   useEffect(() => {
     if (mode === "business")
       fetch(API + "business-categories")
@@ -833,7 +1010,6 @@ function WorkspaceSetup({
         .then((data) => {
           const items = Array.isArray(data.items) ? data.items : [];
           setCategories(items);
-          setCategory(Number(items[0]?.id) || null);
         })
         .catch(() => undefined);
   }, [mode]);
@@ -843,8 +1019,17 @@ function WorkspaceSetup({
       (mode === "business" && (!name.trim() || !category))
     )
       return;
+    if (mode === "business" && ownerMobile.replace(/\D/g, "").length < 10) {
+      Alert.alert("Shop-owner number needed", "Enter a valid mobile or WhatsApp number for the business owner.");
+      return;
+    }
     setBusy(true);
     try {
+      if (mode === "business")
+        await client.authenticated("me/contact", {
+          method: "POST",
+          body: JSON.stringify({ mobile: ownerMobile.trim() }),
+        });
       if (mode === "business")
         await client.authenticated("organizations", {
           method: "POST",
@@ -852,6 +1037,7 @@ function WorkspaceSetup({
             name: name.trim(),
             store_name: storeName.trim(),
             business_category_id: category,
+            business_category_other: categoryOther,
             country_code: "IN",
             currency_code: "INR",
             timezone: "Asia/Kolkata",
@@ -899,16 +1085,9 @@ function WorkspaceSetup({
               autoFocus
             />
             <Text style={s.label}>Business category</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {categories.map((item) => (
-                <Chip
-                  key={item.id}
-                  text={item.name}
-                  active={category === item.id}
-                  onPress={() => setCategory(item.id)}
-                />
-              ))}
-            </ScrollView>
+            <SearchChoices label="Search shop type" query={categoryQuery} onQuery={(value) => { setCategoryQuery(value); setCategory(null); }} choices={categories} selectedId={category} onSelect={(id) => { setCategory(id); setCategoryQuery(categories.find((item) => Number(item.id) === id)?.name ?? ""); }} placeholder="Grocery, chicken shop, pharmacy…" />
+            {categories.some((item) => Number(item.id) === category && item.name.toLowerCase() === "other") && <Field label="What kind of shop? (optional)" value={categoryOther} onChangeText={setCategoryOther} />}
+            <Field label="Shop-owner mobile / WhatsApp" value={ownerMobile} onChangeText={setOwnerMobile} keyboardType="phone-pad" />
           </>
         )}
         <Field
@@ -940,9 +1119,13 @@ function WorkspaceSetup({
 function Dashboard({
   client,
   onLogout,
+  language,
+  onLanguage,
 }: {
   client: AuthClient;
   onLogout: () => void;
+  language: AppLanguage;
+  onLanguage: (language: AppLanguage) => void;
 }) {
   const scanPlayer = useAudioPlayer(
     "https://actions.google.com/sounds/v1/alarms/beep_short.ogg",
@@ -964,15 +1147,62 @@ function Dashboard({
     [newBarcode, setNewBarcode] = useState(""),
     [newProductName, setNewProductName] = useState(""),
     [newSku, setNewSku] = useState(""),
+    [newUnit, setNewUnit] = useState("unit"),
     [creatingProduct, setCreatingProduct] = useState(false),
     [linkProductId, setLinkProductId] = useState<number | null>(null),
-    [pendingScanQuantity, setPendingScanQuantity] = useState(1),
+    [pendingScanQuantity, setPendingScanQuantity] = useState("1"),
     [stockConfirmation, setStockConfirmation] =
       useState<StockConfirmation | null>(null);
+  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("home");
+  const [stores, setStores] = useState<Store[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [udhari, setUdhari] = useState<UdhariEntry[]>([]);
+  const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [udhariOpen, setUdhariOpen] = useState(false);
+  const [purchaseOpen, setPurchaseOpen] = useState(false);
+  const [businessBusy, setBusinessBusy] = useState(false);
+  const [creditCustomerId, setCreditCustomerId] = useState<number | null>(null);
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [remoteCustomerMatches, setRemoteCustomerMatches] = useState<Customer[] | null>(null);
+  const [customerSearchComplete, setCustomerSearchComplete] = useState(false);
+  const [purchaseSupplierId, setPurchaseSupplierId] = useState<number | null>(null);
+  const [supplierSearch, setSupplierSearch] = useState("");
+  const [businessFeed, setBusinessFeed] = useState<"given" | "received" | "purchase">("given");
+  const [businessSearch, setBusinessSearch] = useState("");
+  const [customerLedgerId, setCustomerLedgerId] = useState<number | null>(null);
+  const [supplierLedgerId, setSupplierLedgerId] = useState<number | null>(null);
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [staffOpen, setStaffOpen] = useState(false);
+  const [staffForm, setStaffForm] = useState({ display_name: "", username: "", password: "", role_key: "cashier" as "manager" | "cashier" });
+  const [staffPayments, setStaffPayments] = useState<StaffPayment[]>([]);
+  const [staffPaymentOpen, setStaffPaymentOpen] = useState(false);
+  const [staffPaymentForm, setStaffPaymentForm] = useState({ staff_user_id: 0, payment_type: "advance" as "advance" | "salary" | "other", amount: "", payment_date: "", note: "" });
+  const [staffPaymentSearch, setStaffPaymentSearch] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    setRemoteCustomerMatches(null);
+    setCustomerSearchComplete(false);
+    const query = customerSearch.trim();
+    if (!org || query.length < 2 || creditCustomerId) return;
+    const timer = setTimeout(() => {
+      client.authenticated<{ items: Customer[]; search_applied?: boolean }>(`organizations/${org.id}/customers?search=${encodeURIComponent(query)}`)
+        .then((result) => { if (!cancelled && result.search_applied) { setRemoteCustomerMatches(result.items ?? []); setCustomerSearchComplete((result.items ?? []).length < 200); } })
+        .catch(() => undefined);
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [customerSearch, creditCustomerId, org?.id, client]);
+  const [creditForm, setCreditForm] = useState({
+    customer_name: "", customer_phone: "", amount: "", due_date: "", note: "", entry_type: "credit" as "credit" | "payment",
+  });
+  const [purchaseForm, setPurchaseForm] = useState({
+    supplier_name: "", supplier_phone: "", amount: "", paid_amount: "", bill_number: "", due_date: "", note: "",
+  });
   const [ledgerType, setLedgerType] = useState<
       "all" | "stock_in" | "stock_out"
     >("all"),
     [ledgerProduct, setLedgerProduct] = useState<number | null>(null);
+  const [ledgerSearch, setLedgerSearch] = useState("");
   const [activeOperation, setActiveOperation] = useState<
     "stock_in" | "stock_out" | null
   >(null);
@@ -980,15 +1210,30 @@ function Dashboard({
   const [userId, setUserId] = useState(0);
   const [pendingSync, setPendingSync] = useState(0);
   const [notice, setNotice] = useState<AppNotice | null>(null);
+  const [ownerPhone, setOwnerPhone] = useState("");
+  const [productSearch, setProductSearch] = useState("");
+  const [manualName, setManualName] = useState("");
+  const [manualSku, setManualSku] = useState("");
+  const [manualUnit, setManualUnit] = useState("unit");
+  const [manualOpeningQuantity, setManualOpeningQuantity] = useState("1");
+  const [manualMinimumStock, setManualMinimumStock] = useState("0");
+  const [manualBusy, setManualBusy] = useState(false);
   const movementRepository = useRef<MovementRepository | null>(null);
+  const lastSyncError = useRef("");
+  useEffect(() => {
+    if (!notice || notice.tone === "warning") return;
+    const timer = setTimeout(() => setNotice(null), 4200);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const load = async () => {
     setLoading(true);
     try {
-      const me = await client.authenticated<{ id: number; organizations: Organization[] }>(
+      const me = await client.authenticated<CurrentUser>(
         "me",
       ),
         organization = me.organizations[0];
       setUserId(Number(me.id));
+      setOwnerPhone(me.mobile ?? "");
       if (!organization) {
         setOrg(null);
         setStore(null);
@@ -1000,6 +1245,7 @@ function Dashboard({
           `organizations/${organization.id}/stores`,
         ),
         activeStore = stores.items[0];
+      setStores(stores.items);
       if (!activeStore) {
         setStore(null);
         setSetupMode("store");
@@ -1021,7 +1267,8 @@ function Dashboard({
         ),
       ]);
       setStore(activeStore);
-      setProducts(p.items);
+      const normalizedProducts = p.items.map((product) => ({ ...product, id: Number(product.id) }));
+      setProducts(normalizedProducts);
       const queued = movementRepository.current
         ? await movementRepository.current.pending(organization.id, activeStore.id, 500)
         : [];
@@ -1042,7 +1289,25 @@ function Dashboard({
       setPendingSync(queued.length);
       setMovements(m.items);
       setSubscription(billing);
-      setSelected((current) => current ?? p.items[0]?.id ?? null);
+      const businessData = await Promise.allSettled([
+        client.authenticated<{ items: Customer[] }>(`organizations/${organization.id}/customers`),
+        client.authenticated<{ items: Supplier[] }>(`organizations/${organization.id}/suppliers`),
+        client.authenticated<{ items: UdhariEntry[] }>(`organizations/${organization.id}/udhari?store_id=${activeStore.id}`),
+        client.authenticated<{ items: Purchase[] }>(`organizations/${organization.id}/purchases?store_id=${activeStore.id}`),
+      ] as const);
+      setCustomers(businessData[0].status === "fulfilled" ? businessData[0].value.items ?? [] : []);
+      setSuppliers(businessData[1].status === "fulfilled" ? businessData[1].value.items ?? [] : []);
+      setUdhari(businessData[2].status === "fulfilled" ? businessData[2].value.items ?? [] : []);
+      setPurchases(businessData[3].status === "fulfilled" ? businessData[3].value.items ?? [] : []);
+      if (organization.role_key === "owner") {
+        client.authenticated<{ items: StaffMember[] }>(`organizations/${organization.id}/members`)
+          .then((result) => setStaff(result.items ?? []))
+          .catch(() => setStaff([]));
+      } else setStaff([]);
+      client.authenticated<{ items: StaffPayment[] }>(`organizations/${organization.id}/staff-payments`)
+        .then((result) => setStaffPayments(result.items ?? []))
+        .catch(() => setStaffPayments([]));
+      if (businessData.some((result) => result.status === "rejected")) setNotice({ tone: "warning", title: "Business records unavailable", copy: "Stock is available, but some customer or purchase records could not be loaded. Check your connection and permissions." });
     } catch (e) {
       setNotice({
         tone: "warning",
@@ -1053,12 +1318,45 @@ function Dashboard({
       setLoading(false);
     }
   };
+  const saveStaff = async () => {
+    if (!org || org.role_key !== "owner") return;
+    if (staffForm.username.trim().length < 3 || staffForm.password.length < 10) {
+      Alert.alert("Add a username and secure password", "Use a username with at least 3 characters and a password with at least 10 characters including letters and numbers.");
+      return;
+    }
+    setBusinessBusy(true);
+    try {
+      const created = await client.authenticated<StaffMember>(`organizations/${org.id}/members`, { method: "POST", body: JSON.stringify({ ...staffForm, username: staffForm.username.trim(), display_name: staffForm.display_name.trim() || staffForm.username.trim(), default_store_id: store?.id }) });
+      setStaff((current) => [...current, created]);
+      setStaffForm({ display_name: "", username: "", password: "", role_key: "cashier" });
+      setStaffOpen(false);
+      setNotice({ tone: "success", title: "Staff login created", copy: `${created.display_name} can now sign in using their username and password. Their future records will show their name.` });
+    } catch (e) {
+      Alert.alert("Could not create staff login", e instanceof Error ? e.message : "Please try another username.");
+    } finally { setBusinessBusy(false); }
+  };
+  const saveStaffPayment = async () => {
+    if (!org || !store) return;
+    const amount = parsePositiveQuantity(staffPaymentForm.amount);
+    if (!amount) { Alert.alert("Enter an amount", "Enter the salary, advance, or other amount received."); return; }
+    if (org.role_key === "owner" && !staffPaymentForm.staff_user_id) { Alert.alert("Choose a staff member", "Select the person who received this payment."); return; }
+    setBusinessBusy(true);
+    try {
+      await client.authenticated(`organizations/${org.id}/staff-payments`, { method: "POST", body: JSON.stringify({ ...staffPaymentForm, staff_user_id: org.role_key === "owner" ? staffPaymentForm.staff_user_id || userId : userId, store_id: store.id, amount, payment_date: staffPaymentForm.payment_date || undefined, note: staffPaymentForm.note || undefined }) });
+      setStaffPaymentForm({ staff_user_id: 0, payment_type: "advance", amount: "", payment_date: "", note: "" });
+      setStaffPaymentSearch("");
+      setStaffPaymentOpen(false);
+      setNotice({ tone: "success", title: "Staff payment saved", copy: "The payment is dated today unless you selected another date." });
+      await load();
+    } catch (e) { Alert.alert("Could not save staff payment", e instanceof Error ? e.message : "Please try again."); }
+    finally { setBusinessBusy(false); }
+  };
   const openBilling = async () => {
     if (!org || !subscription) return;
     if (!subscription.gateway_configured) {
       Alert.alert(
         "Razorpay setup pending",
-        "Stoqenta has one feature plan: ₹1 for the first 21 days, then ₹299/month or ₹2,988/year, with a 7-day payment notice period. Secure checkout will be enabled after Razorpay credentials are configured.",
+        "Stoqenta has one feature plan: ₹1 for the first 21 days, then ₹499/month or ₹4,999/year, with a 7-day payment notice period. Secure checkout will be enabled after Razorpay credentials are configured.",
       );
       return;
     }
@@ -1080,6 +1378,132 @@ function Dashboard({
       setBillingBusy(false);
     }
   };
+  const saveUdhari = async () => {
+    if (!org || !store) return;
+    const selectedCustomer = creditCustomerId
+      ? (remoteCustomerMatches ?? customers).find((customer) => Number(customer.id) === creditCustomerId)
+      : null;
+    if (!creditCustomerId && customers.length >= 200 && !customerSearchComplete) {
+      Alert.alert("Search is incomplete", "Connect to the updated server and search the customer before creating a new record.");
+      return;
+    }
+    if (!creditCustomerId && (remoteCustomerMatches ?? customers).some((customer) => customer.name.trim().toLowerCase() === creditForm.customer_name.trim().toLowerCase())) {
+      Alert.alert("Choose the existing customer", "A customer with this name already exists. Select them from the search results to keep their history together.");
+      return;
+    }
+    const amount = parsePositiveQuantity(creditForm.amount);
+    if ((!creditCustomerId && !creditForm.customer_name.trim()) || !amount || (creditForm.entry_type === "payment" && !creditCustomerId)) {
+      Alert.alert("Choose customer and amount", "Select an existing customer for a payment, or enter a name for new credit. An amount is required.");
+      return;
+    }
+    if (creditForm.entry_type === "credit" && ((!creditCustomerId && !creditForm.customer_phone.trim()) || (creditCustomerId && !selectedCustomer?.phone?.trim()))) {
+      Alert.alert("Add the customer's WhatsApp number", "Ask for the customer's WhatsApp number when recording Udhari. Stoqenta will open a ready-to-send reminder after you save.");
+      return;
+    }
+    setBusinessBusy(true);
+    try {
+      const created = await client.authenticated<UdhariEntry>(`organizations/${org.id}/udhari`, {
+        method: "POST",
+        body: JSON.stringify({ store_id: store.id, ...creditForm, customer_id: creditCustomerId || undefined, customer_name: creditCustomerId ? undefined : creditForm.customer_name, customer_phone: creditCustomerId ? undefined : creditForm.customer_phone, amount, due_date: creditForm.due_date || undefined, note: creditForm.note || undefined }),
+      });
+      setUdhariOpen(false);
+      setCreditCustomerId(null);
+      setCustomerSearch("");
+      setCreditForm({ customer_name: "", customer_phone: "", amount: "", due_date: "", note: "", entry_type: "credit" });
+      await load();
+      if (created.entry_type === "credit" && created.customer_phone?.trim()) {
+        setNotice({ tone: "success", title: "Udhari saved", copy: "Choose WhatsApp to open a ready-to-send reminder for the customer." });
+        Alert.alert(
+          "Choose messaging app?",
+          "Choose WhatsApp or Messages, select the customer, then review and tap Send yourself. Stoqenta cannot send a message automatically.",
+          [
+            { text: "Not now", style: "cancel" },
+            { text: "Choose app", onPress: () => { void shareUdhariReminder(created); } },
+          ],
+        );
+      } else {
+        setNotice({ tone: "success", title: "Udhari saved", copy: "The entry is available across your signed-in devices." });
+      }
+    } catch (error) {
+      Alert.alert("Could not save udhari", error instanceof Error ? error.message : "Please try again.");
+    } finally { setBusinessBusy(false); }
+  };
+  const saveOwnerPhone = async () => {
+    const digits = ownerPhone.replace(/\D/g, "");
+    if (digits.length < 10 || digits.length > 15) {
+      Alert.alert("Shop-owner number needed", "Enter a valid 10–15 digit mobile number.");
+      return;
+    }
+    setBusinessBusy(true);
+    try {
+      await client.authenticated<{ mobile: string }>("me/contact", { method: "PATCH", body: JSON.stringify({ mobile: ownerPhone.trim() }) });
+      setNotice({ tone: "success", title: "Shop-owner number saved", copy: "It is private to this business account and is never sent automatically to customers." });
+    } catch (error) {
+      Alert.alert("Could not save number", error instanceof Error ? error.message : "Please try again.");
+    } finally { setBusinessBusy(false); }
+  };
+  const shareUdhariReminder = async (entry: UdhariEntry) => {
+    const raw = (entry.customer_phone || "").trim();
+    const digits = raw.replace(/\D/g, "");
+    const phone = digits.length === 10 ? `91${digits}` : digits;
+    if (!/^\d{11,15}$/.test(phone) || (!raw.startsWith("+") && digits.length !== 10 && !(digits.length === 12 && digits.startsWith("91")))) {
+      Alert.alert("Customer phone needed", "Add a valid customer phone number, including the country code for numbers outside India.");
+      return;
+    }
+    if (entry.customer_balance == null || !Number.isFinite(Number(entry.customer_balance))) {
+      Alert.alert("Balance unavailable", "Refresh after the server update before preparing a reminder. This avoids sending an incomplete balance.");
+      return;
+    }
+    const balance = Number(entry.customer_balance);
+    if (balance <= 0) { Alert.alert("No balance due", "This customer has no outstanding amount in this store."); return; }
+    const ownerDigits = ownerPhone.replace(/\D/g, "");
+    const ownerContact = ownerDigits.length >= 10 && ownerDigits.length <= 15 ? ` For help, contact the shop owner on ${ownerPhone.trim()}.` : "";
+    const text = `Hello ${entry.customer_name || "Customer"}, your outstanding balance at ${store?.name || org?.name || "our store"} is ₹${balance.toFixed(2)}.${ownerContact} Thank you.`;
+    try {
+      // Android's share sheet never sends automatically. The shop owner chooses
+      // WhatsApp (or Messages) and then explicitly chooses the customer.
+      await Share.share({ title: "Udhari reminder", message: text });
+    } catch {
+      Alert.alert("Could not open sharing", "Please make sure WhatsApp or another messaging app is installed, then try again.");
+    }
+  };
+  const confirmUdhariDraft = (entry: UdhariEntry) => {
+    Alert.alert(
+      "Prepare a reminder?",
+      "Choose WhatsApp or Messages in the next screen, select the customer, then review and tap Send yourself. Stoqenta cannot send it automatically.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Choose app", onPress: () => { void shareUdhariReminder(entry); } },
+      ],
+    );
+  };
+  const savePurchase = async () => {
+    if (!org || !store) return;
+    const amount = parsePositiveQuantity(purchaseForm.amount);
+    if (!amount) { Alert.alert("Add purchase amount", "Enter an amount greater than zero."); return; }
+    setBusinessBusy(true);
+    try {
+      let supplierId: number | undefined = purchaseSupplierId ?? undefined;
+      if (!supplierId && purchaseForm.supplier_name.trim()) {
+        const supplier = await client.authenticated<Supplier>(`organizations/${org.id}/suppliers`, {
+          method: "POST", body: JSON.stringify({ name: purchaseForm.supplier_name.trim(), phone: purchaseForm.supplier_phone.trim() || undefined }),
+        });
+        supplierId = supplier.id;
+      }
+      await client.authenticated(`organizations/${org.id}/purchases`, {
+        method: "POST",
+        body: JSON.stringify({ store_id: store.id, supplier_id: supplierId, amount, paid_amount: Number(purchaseForm.paid_amount) || 0, bill_number: purchaseForm.bill_number || undefined, due_date: purchaseForm.due_date || undefined, note: purchaseForm.note || undefined }),
+      });
+      setPurchaseOpen(false);
+      setPurchaseSupplierId(null);
+      setSupplierSearch("");
+      setPurchaseForm({ supplier_name: "", supplier_phone: "", amount: "", paid_amount: "", bill_number: "", due_date: "", note: "" });
+      setNotice({ tone: "success", title: "Purchase saved", copy: "Supplier purchase and outstanding amount are now available on every signed-in device." });
+      await load();
+    } catch (error) {
+      Alert.alert("Could not save purchase", error instanceof Error ? error.message : "Please try again.");
+    } finally { setBusinessBusy(false); }
+  };
   useEffect(() => {
     openLocalDatabase()
       .then((database) => {
@@ -1098,6 +1522,7 @@ function Dashboard({
     const repository = movementRepository.current;
     if (!repository) return false;
     try {
+      lastSyncError.current = "";
       await repository.transition(movement.movementId, movement.syncStatus, "SYNCING");
       await client.authenticated(`organizations/${movement.organizationId}/stock-movements`, {
         method: "POST",
@@ -1107,17 +1532,22 @@ function Dashboard({
           product_id: movement.productId,
           movement_type: movementApiType(movement.movementType),
           quantity: Math.abs(movement.quantityDelta),
-          reason: "Recorded from the mobile offline-safe queue",
+          allow_shortage: !!movement.shortageOverride,
+          reason: movement.shortageOverride
+            ? "Recorded from the mobile offline-safe queue with an approved shortage override."
+            : "Recorded from the mobile offline-safe queue",
         }),
       });
       await repository.transition(movement.movementId, "SYNCING", "SYNCED");
       return true;
     } catch (error) {
+      const detail = error instanceof Error ? error.message : "sync_failed";
+      lastSyncError.current = detail;
       await repository.transition(
         movement.movementId,
         "SYNCING",
         "PENDING",
-        error instanceof Error ? error.message : "sync_failed",
+        detail,
       ).catch(() => undefined);
       return false;
     }
@@ -1126,7 +1556,7 @@ function Dashboard({
     if (!org || !store || !movementRepository.current) return;
     setPendingSync((await movementRepository.current.pending(org.id, store.id, 500)).length);
   };
-  const saveMovementLocalFirst = async (productId: number, units: number, movement: "stock_in" | "stock_out") => {
+  const saveMovementLocalFirst = async (productId: number, units: number, movement: "stock_in" | "stock_out", shortageOverride = false) => {
     if (!org || !store || !movementRepository.current) return false;
     let deviceId = await SecureStore.getItemAsync("stoqenta.device_id");
     if (!deviceId) {
@@ -1137,7 +1567,7 @@ function Dashboard({
       movementId: Crypto.randomUUID(), deviceId, organizationId: org.id, storeId: store.id,
       userId, productId, variantId: 0, sessionId: null,
       movementType: movement === "stock_in" ? "STOCK_RECEIVED" : "SALE_STOCK_OUT",
-      quantityDelta: movement === "stock_in" ? units : -units, reversesMovementId: null,
+      quantityDelta: movement === "stock_in" ? units : -units, shortageOverride, reversesMovementId: null,
     });
     setBalances((current) => {
       const existing = current.find((item) => Number(item.product_id) === productId);
@@ -1148,6 +1578,17 @@ function Dashboard({
     const synced = await syncOne(local);
     await refreshPendingCount();
     return synced;
+  };
+  const availableForProduct = async (productId: number) => {
+    const local = Number(balances.find((item) => Number(item.product_id) === productId)?.quantity ?? 0);
+    if (!org || !store) return local;
+    try {
+      const latest = await client.authenticated<{ items: Balance[] }>(`organizations/${org.id}/inventory?store_id=${store.id}`);
+      const current = latest.items.find((item) => Number(item.product_id) === productId);
+      return current ? Number(current.quantity) : local;
+    } catch {
+      return local;
+    }
   };
   const flushPending = async () => {
     if (!org || !store || !movementRepository.current) return;
@@ -1169,25 +1610,45 @@ function Dashboard({
     const timer = setInterval(() => flushPending().catch(() => undefined), 12000);
     return () => clearInterval(timer);
   }, [org?.id, store?.id]);
-  const record = async () => {
+  const record = async (shortageOverride = false) => {
     if (!org || !store || !selected) return;
-    setLoading(true);
+    let started = false;
     try {
-      const units = Math.max(1, Number(quantity) || 1),
+      const units = parsePositiveQuantity(quantity),
         product = products.find((item) => item.id === selected);
-      const synced = await saveMovementLocalFirst(selected, units, type);
+      if (!units) throw new Error("Enter a quantity greater than zero. Decimal values like 0.5 are allowed.");
+      const available = await availableForProduct(selected);
+      if (type === "stock_out" && !shortageOverride && units > available) {
+        const shortage = units - Math.max(available, 0);
+        Alert.alert(
+          `Only ${available} ${unitLabel(product?.unit)} in stock`,
+          `You are trying to stock out ${units}. ${shortage} ${unitLabel(product?.unit)} will be recorded as a shortage. Do you want to continue?`,
+          [
+            { text: "Stop", style: "cancel" },
+            { text: "Proceed", style: "destructive", onPress: () => setTimeout(() => { void record(true); }, 120) },
+          ],
+        );
+        return;
+      }
+      setLoading(true);
+      started = true;
+      const synced = await saveMovementLocalFirst(selected, units, type, shortageOverride);
       setStockConfirmation({
         product: product?.name ?? "Product",
         quantity: units,
         movementType: type,
+        synced,
+        unit: product?.unit,
       });
       setNotice(synced
-        ? { tone: "success", title: "Stock updated", copy: "Saved to your global Stoqenta workspace." }
-        : { tone: "warning", title: "Saved on this phone", copy: "Keep scanning. This update will sync automatically when the connection is available." });
+        ? { tone: "success", title: shortageOverride ? "Shortage recorded" : "Stock updated", copy: shortageOverride ? "The shortage and the person who approved it are saved for the owner." : "Saved to your global Stoqenta workspace." }
+        : { tone: "warning", title: "Saved on this phone", copy: lastSyncError.current ? `Not uploaded yet: ${lastSyncError.current}` : "Keep scanning. This update will sync automatically when the connection is available." });
     } catch (e) {
-      setNotice({ tone: "warning", title: "Saved workflow needs attention", copy: e instanceof Error ? e.message : "Please retry." });
+      const detail = e instanceof Error ? e.message : "Please retry.";
+      setNotice({ tone: "warning", title: "Saved workflow needs attention", copy: detail });
+      if (shortageOverride) Alert.alert("Shortage was not saved", detail);
     } finally {
-      setLoading(false);
+      if (started) setLoading(false);
     }
   };
   const handleBarcode = async (
@@ -1201,7 +1662,7 @@ function Dashboard({
       await scanPlayer.seekTo(0).catch(() => undefined);
       scanPlayer.play();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-      return { id: Number(cached.id), name: cached.name };
+      return { id: Number(cached.id), name: cached.name, unit: cached.unit };
     }
     try {
       const product = await client.authenticated<Product>(
@@ -1213,14 +1674,15 @@ function Dashboard({
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => undefined,
       );
-      return { id: Number(product.id), name: product.name };
+      return { id: Number(product.id), name: product.name, unit: product.unit };
     } catch (e) {
       if (e instanceof Error && e.message === "Product not found.") {
         setScannerOpen(false);
-        setPendingScanQuantity(scanQuantity);
+        setPendingScanQuantity(String(scanQuantity));
         setNewBarcode(result.data);
         setNewProductName("");
         setNewSku("");
+        setNewUnit("unit");
         setLinkProductId(null);
       } else {
         setScannerOpen(false);
@@ -1233,14 +1695,27 @@ function Dashboard({
       return null;
     }
   };
-  const updateScannedStock = async (product: ScannedProduct, units: number) => {
+  const updateScannedStock = async (product: ScannedProduct, units: number, shortageOverride = false) => {
     if (!org || !store) return false;
     try {
-      const synced = await saveMovementLocalFirst(product.id, units, type);
+      const available = await availableForProduct(product.id);
+      if (type === "stock_out" && !shortageOverride && units > available) {
+        const shortage = units - Math.max(available, 0);
+        Alert.alert(
+          `Only ${available} ${unitLabel(product.unit)} in stock`,
+          `This scan would stock out ${units}. ${shortage} ${unitLabel(product.unit)} will be recorded as a shortage.`,
+          [
+            { text: "Stop", style: "cancel" },
+            { text: "Proceed", style: "destructive", onPress: () => setTimeout(() => { void updateScannedStock(product, units, true); }, 120) },
+          ],
+        );
+        return false;
+      }
+      const synced = await saveMovementLocalFirst(product.id, units, type, shortageOverride);
       setNotice(
         synced
-          ? { tone: "success", title: "Scan saved", copy: `${units} unit${units === 1 ? "" : "s"} updated globally. Keep scanning.` }
-          : { tone: "warning", title: "Scan saved on this phone", copy: `${units} unit${units === 1 ? "" : "s"} recorded. It will sync automatically when internet returns.` },
+          ? { tone: "success", title: shortageOverride ? "Shortage recorded" : "Scan saved", copy: shortageOverride ? "The shortage and approval are saved for the owner." : `${units} unit${units === 1 ? "" : "s"} updated globally. Keep scanning.` }
+          : { tone: "warning", title: "Scan saved on this phone", copy: lastSyncError.current ? `Not uploaded yet: ${lastSyncError.current}` : `${units} ${unitLabel(product.unit)} recorded. It will sync automatically when internet returns.` },
       );
       return true;
     } catch (e) {
@@ -1254,14 +1729,14 @@ function Dashboard({
       !store ||
       !newBarcode ||
       !newProductName.trim() ||
-      pendingScanQuantity < 1
+      !parsePositiveQuantity(pendingScanQuantity)
     )
       return;
     setCreatingProduct(true);
     try {
       let product: Product;
       const linked = !!linkProductId,
-        units = Math.max(1, Number(pendingScanQuantity) || 1);
+        units = parsePositiveQuantity(pendingScanQuantity);
       if (linkProductId) {
         product = products.find((item) => item.id === linkProductId)!;
         await client.authenticated(
@@ -1284,7 +1759,7 @@ function Dashboard({
               sku: newSku.trim() || undefined,
               barcode: newBarcode,
               barcode_type: "camera",
-              unit: "unit",
+              unit: newUnit,
               minimum_stock: 0,
               reorder_level: 0,
               reorder_quantity: 0,
@@ -1309,6 +1784,7 @@ function Dashboard({
       setNewBarcode("");
       setNewProductName("");
       setNewSku("");
+      setNewUnit("unit");
       setLinkProductId(null);
       await load();
       setSelected(Number(product.id));
@@ -1316,16 +1792,67 @@ function Dashboard({
         product: product.name,
         quantity: units,
         movementType: type,
+        synced: true,
         barcodeLinked: linked,
+        unit: product.unit,
       });
     } catch (e) {
       setNotice({
         tone: "warning",
-        title: "New product needs internet once",
-        copy: "Reconnect to create this barcode globally. Existing products can still be stocked and sold offline.",
+        title: "Could not create this product",
+        copy: e instanceof Error ? e.message : "Please reconnect and try again. Existing products can still be stocked and sold offline.",
       });
     } finally {
       setCreatingProduct(false);
+    }
+  };
+  const createManualProduct = async () => {
+    if (!org || !store || !manualName.trim()) return;
+    const opening = parsePositiveQuantity(manualOpeningQuantity);
+    if (!opening) {
+      setNotice({ tone: "warning", title: "Quantity needed", copy: "Enter the opening stock quantity. Use decimals like 0.5 for kg/litre items." });
+      return;
+    }
+    setManualBusy(true);
+    try {
+      const product = await client.authenticated<Product>(
+        `organizations/${org.id}/products`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            name: manualName.trim(),
+            sku: manualSku.trim() || undefined,
+            unit: manualUnit,
+            minimum_stock: Number(manualMinimumStock) || 0,
+            reorder_level: 0,
+            reorder_quantity: 0,
+          }),
+        },
+      );
+      const synced = await saveMovementLocalFirst(Number(product.id), opening, "stock_in");
+      setManualName("");
+      setManualSku("");
+      setManualUnit("unit");
+      setManualOpeningQuantity("1");
+      setManualMinimumStock("0");
+      setProductSearch("");
+      await load();
+      setSelected(Number(product.id));
+      setType("stock_in");
+      setStockConfirmation({
+        product: product.name,
+        quantity: opening,
+        movementType: "stock_in",
+        synced,
+        unit: product.unit,
+      });
+      setNotice(synced
+        ? { tone: "success", title: "Manual product added", copy: `${opening} ${unitLabel(product.unit)} added without barcode.` }
+        : { tone: "warning", title: "Manual product added locally", copy: lastSyncError.current ? `Not uploaded yet: ${lastSyncError.current}` : "Opening stock will sync when internet returns." });
+    } catch (e) {
+      setNotice({ tone: "warning", title: "Manual product needs internet once", copy: e instanceof Error ? e.message : "Connect once to create a new product globally." });
+    } finally {
+      setManualBusy(false);
     }
   };
   const total = balances.reduce((sum, b) => sum + Number(b.quantity), 0),
@@ -1353,6 +1880,13 @@ function Dashboard({
           )
           .slice(0, 5)
       : [],
+    filteredProducts = productSearch.trim().length
+      ? products.filter((p) =>
+          `${p.name} ${p.sku ?? ""} ${p.barcode ?? ""}`
+            .toLowerCase()
+            .includes(productSearch.trim().toLowerCase()),
+        )
+      : products,
     daily = Array.from(
       movements
         .reduce((days, m) => {
@@ -1531,6 +2065,32 @@ function Dashboard({
       />
     );
   }
+  if (subscription && !subscription.access_allowed) {
+    const introRequired = subscription.status === "intro_payment_required" || !subscription.intro_payment_paid;
+    const yearly = billingCycle === "yearly";
+    return (
+      <SafeAreaView style={s.page}>
+        <View style={[s.dashboard, { justifyContent: "center", flexGrow: 1 }]}>
+          <View style={billingUi.card}>
+            <Text style={billingUi.kicker}>{introRequired ? "₹1 INTRO REQUIRED" : "SUBSCRIPTION REQUIRED"}</Text>
+            <Text style={billingUi.title}>{introRequired ? "Start your 21-day trial" : "Continue with Stoqenta"}</Text>
+            <Text style={billingUi.text}>{subscription.notice || (introRequired ? "Pay ₹1 once to unlock stock, purchases, Udhari and every business feature for 21 days." : "Your intro is complete. Choose a plan to resume inventory updates.")}</Text>
+            <Text style={[billingUi.priceValue, { marginTop: 18 }]}>{introRequired ? "₹1 / 21 days" : yearly ? "₹4,999 / year" : "₹499 / month"}</Text>
+            <Pressable style={billingUi.button} onPress={() => void openBilling()} disabled={billingBusy}>
+              <Text style={billingUi.buttonText}>{billingBusy ? "Opening Razorpay…" : introRequired ? "Pay ₹1 & start trial" : yearly ? "Pay ₹4,999 yearly" : "Pay ₹499 monthly"}</Text>
+            </Pressable>
+            <Pressable onPress={onLogout}><Text style={s.logout}>Log out</Text></Pressable>
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+  const selectedCustomerLedger = customers.find((customer) => Number(customer.id) === customerLedgerId) ?? null;
+  const selectedSupplierLedger = suppliers.find((supplier) => Number(supplier.id) === supplierLedgerId) ?? null;
+  const customerLedgerEntries = selectedCustomerLedger ? udhari.filter((entry) => Number(entry.customer_id) === Number(selectedCustomerLedger.id)) : [];
+  const customerLedgerBalance = customerLedgerEntries.reduce((total, entry) => total + (entry.entry_type === "payment" ? -Number(entry.amount) : Number(entry.amount)), 0);
+  const supplierLedgerEntries = selectedSupplierLedger ? purchases.filter((entry) => Number(entry.supplier_id) === Number(selectedSupplierLedger.id)) : [];
+  const supplierLedgerBalance = supplierLedgerEntries.reduce((total, entry) => total + Math.max(0, Number(entry.amount) - Number(entry.paid_amount || 0)), 0);
   return (
     <SafeAreaView style={s.page}>
       <StockSuccess
@@ -1572,7 +2132,7 @@ function Dashboard({
             <Text style={s.helpText}>?</Text>
           </Pressable>
         </View>
-        {subscription && (
+        {workspaceTab === "account" && subscription && (
           <View style={billingUi.card}>
             <View style={billingUi.row}>
               <View style={billingUi.copy}>
@@ -1596,34 +2156,34 @@ function Dashboard({
                 </Text>
                 <Text style={billingUi.text}>
                   {subscription.notice ||
-                    `${subscription.price.formatted}/month or ₹2,988/year after ${new Date(subscription.trial_ends_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}. Payments are securely handled by Razorpay.`}
+                    `${subscription.price.formatted}/month or ₹4,999/year after ${new Date(subscription.trial_ends_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}. Payments are securely handled by Razorpay.`}
                 </Text>
               </View>
               <View style={billingUi.price}>
                 <Text style={billingUi.priceValue}>
-                  {billingCycle === "yearly" ? "₹2,988" : subscription.price.formatted}
+                  {billingCycle === "yearly" ? "₹4,999" : subscription.price.formatted}
                 </Text>
                 <Text style={billingUi.priceUnit}>
                   {billingCycle === "yearly" ? "/ year" : "/ month"}
                 </Text>
                 <Text style={billingUi.yearlyPrice}>
-                  {billingCycle === "yearly" ? "₹249/month effective" : "₹2,988/year"}
+                  {billingCycle === "yearly" ? "₹417/month effective" : "₹4,999/year"}
                 </Text>
               </View>
             </View>
-            {subscription.status !== "trialing" && subscription.status !== "active" && (
+            {(subscription.status !== "active" && !(subscription.status === "trialing" && !subscription.intro_payment_paid)) && (
               <View style={billingUi.cycleRow}>
                 <Pressable
                   style={[billingUi.cycleButton, billingCycle === "monthly" && billingUi.cycleButtonActive]}
                   onPress={() => setBillingCycle("monthly")}
                 >
-                  <Text style={[billingUi.cycleText, billingCycle === "monthly" && billingUi.cycleTextActive]}>Monthly · ₹299</Text>
+                  <Text style={[billingUi.cycleText, billingCycle === "monthly" && billingUi.cycleTextActive]}>Monthly · ₹499</Text>
                 </Pressable>
                 <Pressable
                   style={[billingUi.cycleButton, billingCycle === "yearly" && billingUi.cycleButtonActive]}
                   onPress={() => setBillingCycle("yearly")}
                 >
-                  <Text style={[billingUi.cycleText, billingCycle === "yearly" && billingUi.cycleTextActive]}>Yearly · ₹2,988</Text>
+                  <Text style={[billingUi.cycleText, billingCycle === "yearly" && billingUi.cycleTextActive]}>Yearly · ₹4,999</Text>
                 </Pressable>
               </View>
             )}
@@ -1633,40 +2193,40 @@ function Dashboard({
               disabled={billingBusy}
             >
               <Text style={[billingUi.buttonText, billingBusy && billingUi.buttonTextDisabled]}>
-                {subscription.status === "trialing"
-                  ? subscription.intro_payment_paid
-                    ? `₹1 paid · ${subscription.trial_days_remaining} intro day(s) left`
-                    : "Pay ₹1 to activate intro"
+                {subscription.status === "trialing" && !subscription.intro_payment_paid
+                  ? "Pay ₹1 to activate intro"
                   : billingBusy
                   ? "Opening…"
                   : subscription.gateway_configured
                     ? subscription.status === "active"
                       ? "Manage billing"
                       : billingCycle === "yearly"
-                        ? "Pay ₹2,988 yearly"
-                        : "Pay ₹299 monthly"
+                        ? "Pay ₹4,999 yearly"
+                        : "Pay ₹499 monthly"
                     : "Razorpay setup pending"}
               </Text>
             </Pressable>
             <Text style={billingUi.note}>
-              One feature plan · ₹1 for 21 days · ₹299/month or ₹2,988/year · 7-day payment notice
+              One feature plan · ₹1 for 21 days · ₹499/month or ₹4,999/year · 7-day payment notice
             </Text>
           </View>
         )}
+        {(workspaceTab === "home" || (workspaceTab === "stock" && !activeOperation)) && <>
         <View style={s.mobileHero}>
-          <Text style={s.heroKicker}>CHOOSE WHAT YOU WANT TO DO</Text>
-          <Text style={s.heroTitle}>Start with one simple action.</Text>
+          <Text style={s.heroKicker}>{t(language, "chooseAction")}</Text>
+          <Text style={s.heroTitle}>{t(language, "simpleAction")}</Text>
           <View style={s.quickRow}>
             <Pressable
               style={[s.quick, activeOperation === "stock_in" && s.quickActive]}
               onPress={() => {
                 setType("stock_in");
                 setActiveOperation("stock_in");
+                setWorkspaceTab("stock");
               }}
             >
               <Text style={s.quickSymbol}>＋</Text>
-              <Text style={s.quickText}>Stock In</Text>
-              <Text style={actionUi.quickHint}>Add received products</Text>
+              <Text style={s.quickText}>{t(language, "stockIn")}</Text>
+              <Text style={actionUi.quickHint}>{t(language, "addReceived")}</Text>
             </Pressable>
             <Pressable
               style={[
@@ -1676,75 +2236,57 @@ function Dashboard({
               onPress={() => {
                 setType("stock_out");
                 setActiveOperation("stock_out");
+                setWorkspaceTab("stock");
               }}
             >
               <Text style={s.quickSymbol}>−</Text>
-              <Text style={s.quickText}>Sell</Text>
-              <Text style={actionUi.quickHint}>Remove sold products</Text>
+              <Text style={s.quickText}>{t(language, "sell")}</Text>
+              <Text style={actionUi.quickHint}>{t(language, "removeSold")}</Text>
             </Pressable>
           </View>
         </View>
-        <View style={s.metrics}>
+        {workspaceTab === "home" && <View style={s.metrics}>
           <Metric
-            label="Different products"
+            label={t(language, "differentProducts")}
             value={products.length}
-            hint="items in your catalogue"
+            hint={t(language, "catalogueItems")}
           />
           <Metric
-            label="Units available"
+            label={t(language, "unitsAvailable")}
             value={total.toFixed(0)}
-            hint="total pieces currently in stock"
+            hint={t(language, "stockPieces")}
           />
           <Metric
-            label="Need restocking"
+            label={t(language, "needRestocking")}
             value={risk}
-            hint="out of stock or below minimum"
+            hint={t(language, "stockRisk")}
             attention={risk > 0}
           />
-        </View>
-        <View style={growthUi.panel}>
-          <Text style={growthUi.kicker}>CUSTOMER & LANGUAGE TOOLS</Text>
-          <Text style={growthUi.title}>More than stock management.</Text>
-          <Text style={growthUi.copy}>
-            These modules are designed for shop owners who want simple reminders,
-            udhari tracking, and local-language guidance without learning complex software.
-          </Text>
-          <View style={growthUi.cardGrid}>
-            <View style={growthUi.featureCard}>
-              <Text style={growthUi.featureIcon}>✉</Text>
-              <Text style={growthUi.featureTitle}>WhatsApp & SMS notices</Text>
-              <Text style={growthUi.featureText}>
-                Share low-stock alerts, payment reminders, purchase lists, and daily
-                summaries through WhatsApp/SMS when gateway setup is connected.
-              </Text>
-              <Text style={growthUi.status}>Gateway setup required</Text>
-            </View>
-            <View style={growthUi.featureCard}>
-              <Text style={growthUi.featureIcon}>₹</Text>
-              <Text style={growthUi.featureTitle}>Udhari manager</Text>
-              <Text style={growthUi.featureText}>
-                Track customer credit, partial payments, due dates, and who owes
-                money so small stores can follow up clearly.
-              </Text>
-              <Text style={growthUi.status}>Credit ledger module planned</Text>
-            </View>
+        </View>}
+        </>}
+        {workspaceTab === "business" && <View style={growthUi.panel}>
+          <Text style={growthUi.kicker}>CUSTOMERS & SUPPLIERS</Text>
+          <Text style={growthUi.title}>Credit and purchases, kept simple.</Text>
+          <Text style={growthUi.copy}>Record udhari, partial payments and supplier purchases from one compact workspace.</Text>
+          <View style={workspaceUi.buttonRow}>
+            <Pressable style={workspaceUi.primaryButton} onPress={() => setUdhariOpen(true)}><Text style={workspaceUi.primaryText}>+ Record udhari</Text></Pressable>
+            <Pressable style={workspaceUi.secondaryButton} onPress={() => setPurchaseOpen(true)}><Text style={workspaceUi.secondaryText}>+ Purchase</Text></Pressable>
           </View>
-          <View style={growthUi.languageBox}>
-            <Text style={growthUi.languageTitle}>App language</Text>
-            <Text style={growthUi.languageText}>
-              English is active. Hindi, Odia, Telugu, Bengali, Tamil, Kannada,
-              Marathi and Gujarati are prepared as translation options for the
-              next language pack.
-            </Text>
-            <View style={growthUi.languageRow}>
-              {["English", "हिन्दी", "ଓଡ଼ିଆ", "తెలుగు"].map((language) => (
-                <View key={language} style={growthUi.languageChip}>
-                  <Text style={growthUi.languageChipText}>{language}</Text>
-                </View>
-              ))}
-            </View>
+          <View style={workspaceUi.businessStats}>
+            <View style={workspaceUi.businessStat}><Text style={workspaceUi.statNumber}>{customers.length}</Text><Text style={workspaceUi.statLabel}>Customers</Text></View>
+            <View style={workspaceUi.businessStat}><Text style={workspaceUi.statNumber}>{suppliers.length}</Text><Text style={workspaceUi.statLabel}>Suppliers</Text></View>
+            <View style={workspaceUi.businessStat}><Text style={workspaceUi.statNumber}>{udhari.length}</Text><Text style={workspaceUi.statLabel}>Entries</Text></View>
           </View>
-        </View>
+          <Text style={workspaceUi.sectionLabel}>RECENT ACTIVITY</Text>
+          <View style={workspaceUi.modeRow}>{(["given", "received", "purchase"] as const).map((feed) => <Pressable key={feed} onPress={() => setBusinessFeed(feed)} style={[workspaceUi.mode, businessFeed === feed && workspaceUi.modeActive]}><Text style={[workspaceUi.modeText, businessFeed === feed && workspaceUi.modeTextActive]}>{feed === "given" ? "Given" : feed === "received" ? "Received" : "Purchase"}</Text></Pressable>)}</View>
+          <Field label="Search customer or supplier" value={businessSearch} onChangeText={setBusinessSearch} placeholder="Type name, phone or bill number" />
+          <ScrollView nestedScrollEnabled style={{ maxHeight: 310, marginTop: 4 }}>
+            {businessFeed === "purchase" ? purchases.filter((entry) => `${entry.supplier_name ?? ""} ${entry.supplier_phone ?? ""} ${entry.bill_number ?? ""}`.toLowerCase().includes(businessSearch.trim().toLowerCase())).map((entry) => <Pressable key={entry.id} accessibilityRole="button" accessibilityLabel={`Open dealer history for ${entry.supplier_name || "direct purchase"}`} onPress={() => entry.supplier_id && setSupplierLedgerId(Number(entry.supplier_id))} style={workspaceUi.businessRow}><View style={{ flex: 1 }}><Text style={workspaceUi.businessName}>{entry.supplier_name || "Direct purchase"}</Text><Text style={workspaceUi.businessMeta}>{entry.bill_number || entry.purchase_date || "Purchase"} · Paid ₹{Number(entry.paid_amount || 0).toFixed(0)} · Left ₹{Math.max(0, Number(entry.amount) - Number(entry.paid_amount || 0)).toFixed(0)}{entry.created_by_name ? ` · By ${entry.created_by_name}` : ""}</Text></View><Text style={workspaceUi.businessAmount}>₹{Number(entry.amount).toFixed(0)}</Text></Pressable>) : udhari.filter((entry) => entry.entry_type === (businessFeed === "given" ? "credit" : "payment") && `${entry.customer_name ?? ""} ${entry.customer_phone ?? ""}`.toLowerCase().includes(businessSearch.trim().toLowerCase())).map((entry) => <View key={entry.id} style={{ marginBottom: 12 }}><Pressable accessibilityRole="button" accessibilityLabel={`Open udhari history for ${entry.customer_name || "customer"}`} onPress={() => entry.customer_id && setCustomerLedgerId(Number(entry.customer_id))} style={workspaceUi.businessRow}><View style={{ flex: 1 }}><Text style={workspaceUi.businessName}>{entry.customer_name || "Customer"}</Text><Text style={workspaceUi.businessMeta}>{entry.entry_type === "payment" ? "Payment received" : "Credit given"}{entry.due_date ? ` · Due ${entry.due_date}` : ""}{entry.created_by_name ? ` · By ${entry.created_by_name}` : ""}</Text></View><Text style={[workspaceUi.businessAmount, entry.entry_type === "payment" && workspaceUi.paidAmount]}>{entry.entry_type === "payment" ? "+" : "−"}₹{Number(entry.amount).toFixed(0)}</Text></Pressable>{entry.entry_type === "credit" && <Pressable accessibilityRole="button" accessibilityLabel={`Prepare WhatsApp reminder for ${entry.customer_name || "customer"}`} onPress={() => confirmUdhariDraft(entry)} style={workspaceUi.secondaryButton}><Text style={workspaceUi.secondaryText}>WhatsApp draft</Text></Pressable>}</View>)}
+          </ScrollView>
+          {businessFeed === "purchase" && suppliers.map((supplier) => { const supplierPurchases = purchases.filter((purchase) => Number(purchase.supplier_id) === Number(supplier.id)); const due = supplierPurchases.reduce((sum, purchase) => sum + Math.max(0, Number(purchase.amount) - Number(purchase.paid_amount || 0)), 0); return supplierPurchases.length ? <Pressable key={supplier.id} accessibilityRole="button" accessibilityLabel={`Open dealer history for ${supplier.name}`} onPress={() => setSupplierLedgerId(Number(supplier.id))} style={workspaceUi.businessRow}><View><Text style={workspaceUi.businessName}>{supplier.name}</Text><Text style={workspaceUi.businessMeta}>{supplierPurchases.length} purchase(s) · Tap for full dealer history</Text></View><Text style={workspaceUi.businessAmount}>₹{due.toFixed(0)}</Text></Pressable> : null; })}
+          <Text style={growthUi.status}>WhatsApp opens a draft. Review and tap Send yourself; no message is sent automatically.</Text>
+        </View>}
+        {workspaceTab === "stock" && <>
         {activeOperation ? (
           <View style={s.panel}>
             <View style={actionUi.formHeader}>
@@ -1798,21 +2340,15 @@ function Dashboard({
               <Text style={s.scanArrow}>›</Text>
             </Pressable>
             <Text style={s.or}>OR CHOOSE MANUALLY</Text>
-            <Text style={s.label}>Product</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {products.map((p) => (
-                <Chip
-                  key={p.id}
-                  active={selected === p.id}
-                  text={p.name}
-                  onPress={() => setSelected(p.id)}
-                />
-              ))}
-            </ScrollView>
+            <Text style={actionUi.formHelp}>
+              Your business category is selected during setup. For products
+              without a barcode, create them here and choose the selling unit.
+            </Text>
+            <SearchChoices label="Choose product" query={productSearch} onQuery={(value) => { setProductSearch(value); setSelected(null); }} choices={filteredProducts.map((p) => ({ id: p.id, name: p.name, detail: [unitLabel(p.unit), p.sku, p.barcode].filter(Boolean).join(" · ") }))} selectedId={selected} onSelect={(id) => { setSelected(id); setProductSearch(products.find((p) => p.id === id)?.name ?? ""); }} placeholder="Search by name, SKU, or barcode" />
             <Field
-              label="Quantity"
+              label="Quantity / weight"
               value={quantity}
-              onChangeText={setQuantity}
+              onChangeText={(value) => setQuantity(sanitizeDecimalInput(value))}
               keyboardType="decimal-pad"
             />
             <Button
@@ -1820,6 +2356,53 @@ function Dashboard({
               onPress={record}
               disabled={loading || !selected}
             />
+            <View style={actionUi.manualCard}>
+              <Text style={actionUi.manualTitle}>No barcode? Add manually</Text>
+              <Text style={actionUi.manualText}>
+                Works for chicken, vegetables, grains, oil, packets and any item
+                sold by weight or count.
+              </Text>
+              <Field
+                label="New product name"
+                value={manualName}
+                onChangeText={setManualName}
+                placeholder="Chicken curry cut"
+              />
+              <Field
+                label="SKU (optional)"
+                value={manualSku}
+                onChangeText={setManualSku}
+                placeholder="Internal code"
+              />
+              <Text style={s.label}>Unit</Text>
+              <View style={workspaceUi.wrapChoices}>
+                {PRODUCT_UNITS.map((unit) => (
+                  <Chip
+                    key={unit.value}
+                    active={manualUnit === unit.value}
+                    text={unit.label}
+                    onPress={() => setManualUnit(unit.value)}
+                  />
+                ))}
+              </View>
+              <Field
+                label="Opening stock quantity"
+                value={manualOpeningQuantity}
+                onChangeText={(value) => setManualOpeningQuantity(sanitizeDecimalInput(value))}
+                keyboardType="decimal-pad"
+              />
+              <Field
+                label="Minimum stock alert"
+                value={manualMinimumStock}
+                onChangeText={(value) => setManualMinimumStock(sanitizeDecimalInput(value))}
+                keyboardType="decimal-pad"
+              />
+              <Button
+                text={manualBusy ? "Creating…" : "Create product & stock in"}
+                onPress={createManualProduct}
+                disabled={manualBusy || !manualName.trim()}
+              />
+            </View>
           </View>
         ) : (
           <View style={actionUi.prompt}>
@@ -1856,7 +2439,7 @@ function Dashboard({
                     style={[s.status, qty <= Number(p.minimum_stock) && s.risk]}
                   >
                     {qty < 0
-                      ? `Mismatch · ${Math.abs(qty)} unit(s) not entered`
+                      ? `Mismatch · ${Math.abs(qty)} ${unitLabel(p.unit)} not entered`
                       : qty === 0
                         ? "Out of stock"
                       : qty <= Number(p.minimum_stock)
@@ -1868,6 +2451,8 @@ function Dashboard({
             );
           })}
         </View>
+        </>}
+        {workspaceTab === "reports" && <>
         <View style={s.panel}>
           <Text style={s.panelKicker}>DATE-WISE ACTIVITY</Text>
           <Text style={s.panelTitle}>What changed each day</Text>
@@ -1925,26 +2510,8 @@ function Dashboard({
               onPress={() => setLedgerType("stock_out")}
             />
           </View>
-          <Text style={ledgerUi.filterLabel}>PRODUCT</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={ledgerUi.productFilters}
-          >
-            <Chip
-              text="All products"
-              active={ledgerProduct === null}
-              onPress={() => setLedgerProduct(null)}
-            />
-            {products.map((product) => (
-              <Chip
-                key={product.id}
-                text={product.name}
-                active={ledgerProduct === Number(product.id)}
-                onPress={() => setLedgerProduct(Number(product.id))}
-              />
-            ))}
-          </ScrollView>
+          <SearchChoices label="Find a product" query={ledgerSearch} onQuery={(value) => { setLedgerSearch(value); setLedgerProduct(null); }} choices={products.map((product) => ({ id: product.id, name: product.name }))} selectedId={ledgerProduct} onSelect={(id) => { setLedgerProduct(id); setLedgerSearch(products.find((product) => product.id === id)?.name ?? ""); }} placeholder="Search product name" />
+          <Chip text="Show all products" active={ledgerProduct === null} onPress={() => { setLedgerProduct(null); setLedgerSearch(""); }} />
           <View style={ledgerUi.resultBar}>
             <Text style={ledgerUi.resultText}>
               {filteredMovements.length} matching transaction
@@ -2158,10 +2725,109 @@ function Dashboard({
             remain in this store.
           </Text>
         </View>
+        </>}
+        {workspaceTab === "account" && <>
+        <View style={s.panel}>
+          <Text style={s.panelKicker}>STORE & DEVICE</Text><Text style={s.panelTitle}>Your workspace</Text>
+          <Text style={s.copy}>This phone is currently showing {store?.name ?? "your store"}. Your records stay linked to the staff login that created them.</Text>
+          <Text style={s.label}>AVAILABLE STORES</Text>
+          {stores.map((item) => <View key={item.id} style={workspaceUi.accountRow}><Text style={workspaceUi.accountName}>{item.name}</Text><Text style={workspaceUi.accountMeta}>{item.id === store?.id ? "Current store" : "Select from web"}</Text></View>)}
+          <Text style={workspaceUi.sectionLabel}>{t(language, "shopOwnerContact")}</Text>
+          <Text style={s.copy}>Save the shop owner’s WhatsApp/mobile number once. It stays private; Stoqenta never sends it to customers automatically.</Text>
+          <Field label={t(language, "ownerMobile")} value={ownerPhone} onChangeText={setOwnerPhone} keyboardType="phone-pad" placeholder="9876543210" />
+          <Pressable accessibilityRole="button" onPress={() => void saveOwnerPhone()} disabled={businessBusy} style={workspaceUi.secondaryButton}><Text style={workspaceUi.secondaryText}>{businessBusy ? "Saving…" : t(language, "saveOwnerNumber")}</Text></Pressable>
+          <Text style={workspaceUi.sectionLabel}>{t(language, "language").toUpperCase()}</Text>
+          <LanguagePicker language={language} onChange={onLanguage} />
+          <Text style={s.copy}>{t(language, "languageActive")}</Text>
+        </View>
+        {org?.role_key === "owner" && <View style={s.panel}>
+          <Text style={s.panelKicker}>STAFF LOGINS</Text><Text style={s.panelTitle}>Your team, accountable</Text>
+          <Text style={s.copy}>Create a separate username and password for each manager or cashier. Every stock movement, Udhari entry and purchase records who added it.</Text>
+          <Pressable accessibilityRole="button" onPress={() => setStaffOpen(true)} style={workspaceUi.ownerAction}><Text style={workspaceUi.ownerActionText}>+ Add staff login</Text></Pressable>
+          {staff.map((member) => <View key={member.user_id} style={workspaceUi.accountRow}><View><Text style={workspaceUi.accountName}>{member.display_name}</Text><Text style={workspaceUi.accountMeta}>@{member.user_login} · {member.role_key}</Text></View><Text style={workspaceUi.accountMeta}>{member.status}</Text></View>)}
+        </View>}
+        <View style={s.panel}>
+          <Text style={s.panelKicker}>STAFF SALARY & ADVANCE</Text><Text style={s.panelTitle}>{org?.role_key === "owner" ? "Payments your team received" : "Your recorded payments"}</Text>
+          <Text style={s.copy}>{org?.role_key === "owner" ? "See payment history by staff member, month, and date. Staff may enter their own received amount." : "Record any salary, advance, or other amount you received. The owner can see it."}</Text>
+          <Pressable accessibilityRole="button" onPress={() => setStaffPaymentOpen(true)} style={workspaceUi.ownerAction}><Text style={workspaceUi.ownerActionText}>+ Record payment received</Text></Pressable>
+          {staffPayments.slice(0, 12).map((payment) => <View key={payment.id} style={workspaceUi.accountRow}><View><Text style={workspaceUi.accountName}>{payment.staff_name || "Staff"} · {payment.payment_type}</Text><Text style={workspaceUi.accountMeta}>{payment.payment_date}{payment.recorded_by_name ? ` · Recorded by ${payment.recorded_by_name}` : ""}</Text></View><Text style={workspaceUi.accountName}>₹{Number(payment.amount).toFixed(0)}</Text></View>)}
+        </View>
         <Pressable onPress={onLogout}>
-          <Text style={s.logout}>Log out</Text>
+          <Text style={s.logout}>{t(language, "logout")}</Text>
         </Pressable>
+        </>}
       </ScrollView>
+      <View style={workspaceUi.bottomNav}>
+        {([ ["home", "⌂", t(language, "home")], ["stock", "▣", t(language, "stock")], ["business", "₹", t(language, "udhari")], ["reports", "▤", t(language, "reports")], ["account", "☰", t(language, "account")] ] as [WorkspaceTab, string, string][]).map(([tab, icon, label]) => <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: workspaceTab === tab }} onPress={() => setWorkspaceTab(tab)} style={[workspaceUi.bottomItem, workspaceTab === tab && workspaceUi.bottomItemActive]}><Text style={[workspaceUi.bottomIcon, workspaceTab === tab && workspaceUi.bottomTextActive]}>{icon}</Text><Text style={[workspaceUi.bottomText, workspaceTab === tab && workspaceUi.bottomTextActive]}>{label}</Text></Pressable>)}
+      </View>
+      <Modal visible={udhariOpen} transparent animationType="slide" onRequestClose={() => setUdhariOpen(false)}>
+        <View style={s.modalShade}><View style={workspaceUi.modalFrame}><ScrollView style={workspaceUi.modalBody} contentContainerStyle={workspaceUi.modalCard} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+          <View style={workspaceUi.modalHeading}><Text style={s.panelTitle}>Record udhari</Text><Pressable onPress={() => setUdhariOpen(false)}><Text style={workspaceUi.close}>×</Text></Pressable></View>
+          <Text style={s.copy}>Credit adds to the customer's due balance. Payment records a collection.</Text>
+          <View style={workspaceUi.modeRow}>{(["credit", "payment"] as const).map((mode) => <Pressable key={mode} onPress={() => setCreditForm((current) => ({ ...current, entry_type: mode }))} style={[workspaceUi.mode, creditForm.entry_type === mode && workspaceUi.modeActive]}><Text style={[workspaceUi.modeText, creditForm.entry_type === mode && workspaceUi.modeTextActive]}>{mode === "credit" ? "Give credit" : "Receive payment"}</Text></Pressable>)}</View>
+          <SearchChoices label="Find customer by name or phone" query={customerSearch} onQuery={(value) => { setCustomerSearch(value); setCreditCustomerId(null); setCreditForm((current) => ({ ...current, customer_name: value })); }} choices={(remoteCustomerMatches ?? customers).map((customer) => ({ id: Number(customer.id), name: customer.name, detail: customer.phone }))} selectedId={creditCustomerId} onSelect={(id) => { setCreditCustomerId(id); const chosen = (remoteCustomerMatches ?? customers).find((customer) => Number(customer.id) === id); if (chosen && !customers.some((customer) => Number(customer.id) === id)) setCustomers((current) => [...current, chosen]); setCustomerSearch(chosen?.name ?? ""); }} placeholder="Type a customer name or phone" incomplete={customers.length >= 200 && !customerSearchComplete} />
+          {!creditCustomerId && customers.length >= 200 && !customerSearchComplete && <Text style={workspaceUi.choiceHint}>Search is incomplete until the server search is available.</Text>}
+          {!creditCustomerId && <>
+          <Text style={workspaceUi.choiceHint}>For a new customer, type their name in the search box above.</Text>
+          <Field label="Customer WhatsApp number" value={creditForm.customer_phone} onChangeText={(customer_phone) => setCreditForm((current) => ({ ...current, customer_phone }))} keyboardType="phone-pad" placeholder="9876543210" />
+          </>}
+          <Field label="Amount" value={creditForm.amount} onChangeText={(amount) => setCreditForm((current) => ({ ...current, amount: sanitizeDecimalInput(amount) }))} keyboardType="decimal-pad" placeholder="0" />
+          <DateField label="Due date (optional)" value={creditForm.due_date} onChange={(due_date) => setCreditForm((current) => ({ ...current, due_date }))} />
+          <Field label="Note (optional)" value={creditForm.note} onChangeText={(note) => setCreditForm((current) => ({ ...current, note }))} placeholder="Items / payment note" />
+        </ScrollView><View style={workspaceUi.modalFooter}><Button text={businessBusy ? "Saving…" : "Save udhari"} onPress={saveUdhari} disabled={businessBusy} /></View></View></View>
+      </Modal>
+      <Modal visible={purchaseOpen} transparent animationType="slide" onRequestClose={() => setPurchaseOpen(false)}>
+        <View style={s.modalShade}><View style={workspaceUi.modalFrame}><ScrollView style={workspaceUi.modalBody} contentContainerStyle={workspaceUi.modalCard} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+          <View style={workspaceUi.modalHeading}><Text style={s.panelTitle}>Record purchase</Text><Pressable onPress={() => setPurchaseOpen(false)}><Text style={workspaceUi.close}>×</Text></Pressable></View>
+          <SearchChoices label="Find supplier (optional)" query={supplierSearch} onQuery={(value) => { setSupplierSearch(value); setPurchaseSupplierId(null); setPurchaseForm((current) => ({ ...current, supplier_name: value })); }} choices={suppliers.map((supplier) => ({ id: Number(supplier.id), name: supplier.name, detail: supplier.phone }))} selectedId={purchaseSupplierId} onSelect={(id) => { setPurchaseSupplierId(id); setSupplierSearch(suppliers.find((supplier) => Number(supplier.id) === id)?.name ?? ""); }} placeholder="Type supplier name or phone" />
+          {!purchaseSupplierId && <>
+          <Field label="Supplier name (optional)" value={purchaseForm.supplier_name} onChangeText={(supplier_name) => setPurchaseForm((current) => ({ ...current, supplier_name }))} placeholder="Supplier / wholesaler" />
+          <Field label="Supplier phone (optional)" value={purchaseForm.supplier_phone} onChangeText={(supplier_phone) => setPurchaseForm((current) => ({ ...current, supplier_phone }))} keyboardType="phone-pad" placeholder="9876543210" />
+          </>}
+          <Field label="Purchase amount" value={purchaseForm.amount} onChangeText={(amount) => setPurchaseForm((current) => ({ ...current, amount: sanitizeDecimalInput(amount) }))} keyboardType="decimal-pad" placeholder="0" />
+          <Field label="Amount paid" value={purchaseForm.paid_amount} onChangeText={(paid_amount) => setPurchaseForm((current) => ({ ...current, paid_amount: sanitizeDecimalInput(paid_amount) }))} keyboardType="decimal-pad" placeholder="0" />
+          <Field label="Bill number (optional)" value={purchaseForm.bill_number} onChangeText={(bill_number) => setPurchaseForm((current) => ({ ...current, bill_number }))} placeholder="Invoice / bill number" />
+          <DateField label="Payment due date (optional)" value={purchaseForm.due_date} onChange={(due_date) => setPurchaseForm((current) => ({ ...current, due_date }))} />
+        </ScrollView><View style={workspaceUi.modalFooter}><Button text={businessBusy ? "Saving…" : "Save purchase"} onPress={savePurchase} disabled={businessBusy} /></View></View></View>
+      </Modal>
+      <Modal visible={!!selectedCustomerLedger} transparent animationType="slide" onRequestClose={() => setCustomerLedgerId(null)}>
+        <View style={s.modalShade}><View style={workspaceUi.modalFrame}><ScrollView style={workspaceUi.modalBody} contentContainerStyle={workspaceUi.modalCard}>
+          <View style={workspaceUi.modalHeading}><View><Text style={s.panelTitle}>{selectedCustomerLedger?.name ?? "Customer"}</Text><Text style={workspaceUi.choiceHint}>{selectedCustomerLedger?.phone || "Udhari history"}</Text></View><Pressable onPress={() => setCustomerLedgerId(null)}><Text style={workspaceUi.close}>×</Text></Pressable></View>
+          <View style={workspaceUi.businessRow}><View><Text style={workspaceUi.businessMeta}>CURRENT UDHARI LEFT</Text><Text style={workspaceUi.choiceHint}>All credit minus payments received</Text></View><Text style={workspaceUi.businessAmount}>₹{customerLedgerBalance.toFixed(0)}</Text></View>
+          <Text style={workspaceUi.sectionLabel}>FULL HISTORY</Text>
+          {customerLedgerEntries.map((entry) => <View key={entry.id} style={workspaceUi.accountRow}><View style={{ flex: 1 }}><Text style={workspaceUi.accountName}>{entry.entry_type === "payment" ? "Payment received" : "Udhari given"}</Text><Text style={workspaceUi.accountMeta}>{entry.created_at?.slice(0, 10) || entry.due_date || "Date unavailable"}{entry.due_date ? ` · Due ${entry.due_date}` : ""}{entry.note ? ` · ${entry.note}` : ""}</Text></View><Text style={[workspaceUi.businessAmount, entry.entry_type === "payment" && workspaceUi.paidAmount]}>{entry.entry_type === "payment" ? "+" : "−"}₹{Number(entry.amount).toFixed(0)}</Text></View>)}
+        </ScrollView></View></View>
+      </Modal>
+      <Modal visible={!!selectedSupplierLedger} transparent animationType="slide" onRequestClose={() => setSupplierLedgerId(null)}>
+        <View style={s.modalShade}><View style={workspaceUi.modalFrame}><ScrollView style={workspaceUi.modalBody} contentContainerStyle={workspaceUi.modalCard}>
+          <View style={workspaceUi.modalHeading}><View><Text style={s.panelTitle}>{selectedSupplierLedger?.name ?? "Dealer"}</Text><Text style={workspaceUi.choiceHint}>{selectedSupplierLedger?.phone || "Purchase history"}</Text></View><Pressable onPress={() => setSupplierLedgerId(null)}><Text style={workspaceUi.close}>×</Text></Pressable></View>
+          <View style={workspaceUi.businessRow}><View><Text style={workspaceUi.businessMeta}>TOTAL DEALER BALANCE</Text><Text style={workspaceUi.choiceHint}>Outstanding across every purchase</Text></View><Text style={workspaceUi.businessAmount}>₹{supplierLedgerBalance.toFixed(0)}</Text></View>
+          <Text style={workspaceUi.sectionLabel}>PURCHASE HISTORY</Text>
+          {supplierLedgerEntries.map((entry) => <View key={entry.id} style={workspaceUi.accountRow}><View style={{ flex: 1 }}><Text style={workspaceUi.accountName}>{entry.bill_number || "Purchase"}</Text><Text style={workspaceUi.accountMeta}>{entry.purchase_date} · Paid ₹{Number(entry.paid_amount || 0).toFixed(0)} · Left ₹{Math.max(0, Number(entry.amount) - Number(entry.paid_amount || 0)).toFixed(0)}{entry.due_date ? ` · Due ${entry.due_date}` : ""}</Text></View><Text style={workspaceUi.businessAmount}>₹{Number(entry.amount).toFixed(0)}</Text></View>)}
+        </ScrollView></View></View>
+      </Modal>
+      <Modal visible={staffOpen} transparent animationType="slide" onRequestClose={() => setStaffOpen(false)}>
+        <View style={s.modalShade}><View style={workspaceUi.modalFrame}><ScrollView style={workspaceUi.modalBody} contentContainerStyle={workspaceUi.modalCard} keyboardShouldPersistTaps="handled">
+          <View style={workspaceUi.modalHeading}><Text style={s.panelTitle}>Add staff login</Text><Pressable onPress={() => setStaffOpen(false)}><Text style={workspaceUi.close}>×</Text></Pressable></View>
+          <Text style={s.copy}>Give every person their own login. Never share the owner password.</Text>
+          <Field label="Staff name" value={staffForm.display_name} onChangeText={(display_name) => setStaffForm((current) => ({ ...current, display_name }))} placeholder="e.g. Raju" />
+          <Field label="Unique User ID" value={staffForm.username} autoCapitalize="none" onChangeText={(username) => setStaffForm((current) => ({ ...current, username: username.replace(/\s/g, "").toLowerCase() }))} placeholder="e.g. raju_counter" />
+          <Text style={workspaceUi.choiceHint}>This ID must be unique across all Stoqenta accounts. Use lowercase letters, numbers, dots, hyphens, or underscores.</Text>
+          <Field label="Password" value={staffForm.password} secureTextEntry onChangeText={(password) => setStaffForm((current) => ({ ...current, password }))} placeholder="At least 10 characters" />
+          <Text style={workspaceUi.choiceHint}>Cashier can handle products and stock. Manager can also manage stores and view team records.</Text>
+          <View style={workspaceUi.modeRow}>{(["cashier", "manager"] as const).map((role) => <Pressable key={role} onPress={() => setStaffForm((current) => ({ ...current, role_key: role }))} style={[workspaceUi.mode, staffForm.role_key === role && workspaceUi.modeActive]}><Text style={[workspaceUi.modeText, staffForm.role_key === role && workspaceUi.modeTextActive]}>{role === "cashier" ? "Cashier" : "Manager"}</Text></Pressable>)}</View>
+        </ScrollView><View style={workspaceUi.modalFooter}><Button text={businessBusy ? "Creating…" : "Create staff login"} onPress={saveStaff} disabled={businessBusy} /></View></View></View>
+      </Modal>
+      <Modal visible={staffPaymentOpen} transparent animationType="slide" onRequestClose={() => setStaffPaymentOpen(false)}>
+        <View style={s.modalShade}><View style={workspaceUi.modalFrame}><ScrollView style={workspaceUi.modalBody} contentContainerStyle={workspaceUi.modalCard} keyboardShouldPersistTaps="handled">
+          <View style={workspaceUi.modalHeading}><Text style={s.panelTitle}>Record staff payment</Text><Pressable onPress={() => setStaffPaymentOpen(false)}><Text style={workspaceUi.close}>×</Text></Pressable></View>
+          {org?.role_key === "owner" && <SearchChoices label="Choose staff member" query={staffPaymentSearch} onQuery={(value) => { setStaffPaymentSearch(value); setStaffPaymentForm((current) => ({ ...current, staff_user_id: 0 })); }} choices={staff.filter((member) => member.status === "active" && member.role_key !== "owner").map((member) => ({ id: member.user_id, name: member.display_name, detail: member.role_key }))} selectedId={staffPaymentForm.staff_user_id || null} onSelect={(staff_user_id) => { setStaffPaymentForm((current) => ({ ...current, staff_user_id })); setStaffPaymentSearch(staff.find((member) => member.user_id === staff_user_id)?.display_name ?? ""); }} placeholder="Type staff name" />}
+          <View style={workspaceUi.modeRow}>{(["advance", "salary", "other"] as const).map((kind) => <Pressable key={kind} onPress={() => setStaffPaymentForm((current) => ({ ...current, payment_type: kind }))} style={[workspaceUi.mode, staffPaymentForm.payment_type === kind && workspaceUi.modeActive]}><Text style={[workspaceUi.modeText, staffPaymentForm.payment_type === kind && workspaceUi.modeTextActive]}>{kind === "advance" ? "Advance" : kind === "salary" ? "Salary" : "Other"}</Text></Pressable>)}</View>
+          <Field label="Amount" value={staffPaymentForm.amount} onChangeText={(amount) => setStaffPaymentForm((current) => ({ ...current, amount: sanitizeDecimalInput(amount) }))} keyboardType="decimal-pad" placeholder="0" />
+          <DateField label="Date (defaults to today)" value={staffPaymentForm.payment_date} onChange={(payment_date) => setStaffPaymentForm((current) => ({ ...current, payment_date }))} />
+          <Field label="Note (optional)" value={staffPaymentForm.note} onChangeText={(note) => setStaffPaymentForm((current) => ({ ...current, note }))} placeholder="Cash / UPI / reason" />
+        </ScrollView><View style={workspaceUi.modalFooter}><Button text={businessBusy ? "Saving…" : "Save payment"} onPress={saveStaffPayment} disabled={businessBusy} /></View></View></View>
+      </Modal>
       <BarcodeScanner
         visible={scannerOpen}
         movementType={type}
@@ -2197,16 +2863,14 @@ function Dashboard({
             <Field
               label={
                 type === "stock_in"
-                  ? "How many units are you adding?"
-                  : "How many units are being sold?"
+                  ? "How much quantity are you adding?"
+                  : "How much quantity is being sold?"
               }
               value={String(pendingScanQuantity)}
               onChangeText={(value) =>
-                setPendingScanQuantity(
-                  Number(value.replace(/\D/g, "").slice(0, 5)) || 0,
-                )
+                setPendingScanQuantity(sanitizeDecimalInput(value))
               }
-              keyboardType="number-pad"
+              keyboardType="decimal-pad"
               selectTextOnFocus
             />
             {suggestions.length > 0 && (
@@ -2236,11 +2900,24 @@ function Dashboard({
               </View>
             )}
             {!linkProductId && (
+              <>
               <Field
                 label="SKU (optional)"
                 value={newSku}
                 onChangeText={setNewSku}
               />
+              <Text style={s.label}>Unit</Text>
+              <View style={workspaceUi.wrapChoices}>
+                {PRODUCT_UNITS.map((unit) => (
+                  <Chip
+                    key={unit.value}
+                    active={newUnit === unit.value}
+                    text={unit.label}
+                    onPress={() => setNewUnit(unit.value)}
+                  />
+                ))}
+              </View>
+              </>
             )}
             <View style={newProductUi.quantityNotice}>
               <Text style={newProductUi.quantityNoticeTitle}>
@@ -2250,8 +2927,8 @@ function Dashboard({
               </Text>
               <Text style={newProductUi.quantityNoticeText}>
                 {type === "stock_in"
-                  ? `Create once and immediately add ${pendingScanQuantity || 0} unit${pendingScanQuantity === 1 ? "" : "s"}. No repeated scanning is required.`
-                  : `Saving will immediately remove ${pendingScanQuantity || 0} unit${pendingScanQuantity === 1 ? "" : "s"} from this product.`}
+                  ? `Create once and immediately add ${pendingScanQuantity || 0} ${unitLabel(linkProductId ? products.find((item) => item.id === linkProductId)?.unit : newUnit)}. No repeated scanning is required.`
+                  : `Saving will immediately remove ${pendingScanQuantity || 0} ${unitLabel(linkProductId ? products.find((item) => item.id === linkProductId)?.unit : newUnit)} from this product.`}
               </Text>
             </View>
             <Button
@@ -2268,7 +2945,7 @@ function Dashboard({
               disabled={
                 creatingProduct ||
                 !newProductName.trim() ||
-                pendingScanQuantity < 1
+                !parsePositiveQuantity(pendingScanQuantity)
               }
             />
             <Pressable onPress={() => setNewBarcode("")}>
@@ -2344,11 +3021,11 @@ function BarcodeScanner({
       return;
     }
     if (lastProduct?.id === product.id) {
-      const next = Math.max(1, Number(quantity) || 1) + 1;
+      const next = (parsePositiveQuantity(quantity) || 1) + 1;
       setQuantity(String(next));
-      setScanStatus(`${product.name} scanned again · quantity is now ${next}`);
+      setScanStatus(`${product.name} scanned again · quantity is now ${next} ${unitLabel(product.unit)}`);
     } else if (lastProduct) {
-      const units = Math.max(1, Number(quantity) || 1);
+      const units = parsePositiveQuantity(quantity) || 1;
       setUpdating(true);
       const saved = await onUpdate(lastProduct, units);
       setUpdating(false);
@@ -2387,7 +3064,7 @@ function BarcodeScanner({
   };
   const update = async () => {
     if (!lastProduct || updating) return;
-    const units = Math.max(1, Number(quantity) || 1);
+    const units = parsePositiveQuantity(quantity) || 1;
     setUpdating(true);
     const saved = await onUpdate(lastProduct, units);
     setUpdating(false);
@@ -2404,7 +3081,7 @@ function BarcodeScanner({
   };
   const close = async () => {
     if (lastProduct && !updating) {
-      const units = Math.max(1, Number(quantity) || 1);
+      const units = parsePositiveQuantity(quantity) || 1;
       setUpdating(true);
       const saved = await onUpdate(lastProduct, units);
       setUpdating(false);
@@ -2506,9 +3183,9 @@ function BarcodeScanner({
                 <TextInput
                   value={quantity}
                   onChangeText={(value) =>
-                    setQuantity(value.replace(/\D/g, "").slice(0, 5))
+                    setQuantity(sanitizeDecimalInput(value))
                   }
-                  keyboardType="number-pad"
+                  keyboardType="decimal-pad"
                   selectTextOnFocus
                   style={scanUi.quantityInput}
                 />
@@ -2531,7 +3208,7 @@ function BarcodeScanner({
                     <View style={{ flex: 1 }}>
                       <Text style={scanUi.successName}>{lastProduct.name}</Text>
                       <Text style={scanUi.successMeta}>
-                        Pending {quantity || "1"} · camera remains active
+                        Pending {quantity || "1"} {unitLabel(lastProduct.unit)} · camera remains active
                       </Text>
                     </View>
                   </View>
@@ -2549,7 +3226,7 @@ function BarcodeScanner({
               )}
               <Text style={scanUi.sessionText}>
                 Saved this session: {sessionItems} products · {sessionUnits}{" "}
-                units
+                quantity
               </Text>
             </ScrollView>
           </View>
@@ -2627,6 +3304,49 @@ function Field({ label, ...props }: TextInputProps & { label: string }) {
     </View>
   );
 }
+function DateField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [month, setMonth] = useState(() => {
+    const selected = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00`) : new Date();
+    return new Date(selected.getFullYear(), selected.getMonth(), 1);
+  });
+  const firstDay = month.getDay();
+  const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const days = Array.from({ length: firstDay + count }, (_, i) => i < firstDay ? 0 : i - firstDay + 1);
+  const monthLabel = month.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  return <View>
+    <Text style={s.label}>{label}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${value || 'choose date'}`} onPress={() => setOpen(!open)} style={calendarUi.trigger}>
+      <Text style={calendarUi.triggerText}>{value || 'Choose a date'}  📅</Text>
+    </Pressable>
+    {open && <View style={calendarUi.panel}>
+      <View style={calendarUi.heading}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Previous month" onPress={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} style={calendarUi.arrow}><Text style={calendarUi.arrowText}>‹</Text></Pressable>
+        <Text style={calendarUi.month}>{monthLabel}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Next month" onPress={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} style={calendarUi.arrow}><Text style={calendarUi.arrowText}>›</Text></Pressable>
+      </View>
+      <View style={calendarUi.grid}>{['S','M','T','W','T','F','S'].map((day, i) => <Text key={i} style={calendarUi.weekday}>{day}</Text>)}
+        {days.map((day, i) => {
+          const iso = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          return day ? <Pressable key={i} accessibilityRole="button" accessibilityLabel={`${day} ${monthLabel}`} onPress={() => { onChange(iso); setOpen(false); }} style={[calendarUi.day, value === iso && calendarUi.selected]}><Text style={[calendarUi.dayText, value === iso && calendarUi.selectedText]}>{day}</Text></Pressable> : <View key={i} style={calendarUi.day} />;
+        })}
+      </View>
+      <Pressable accessibilityRole="button" onPress={() => { onChange(''); setOpen(false); }}><Text style={calendarUi.clear}>Clear date</Text></Pressable>
+    </View>}
+  </View>;
+}
+const calendarUi = StyleSheet.create({
+  trigger: { borderWidth: 1, borderColor: '#D7E4FF', borderRadius: 12, padding: 16, backgroundColor: '#FFFFFF' },
+  triggerText: { color: '#14264A', fontSize: 16, fontWeight: '700' },
+  panel: { marginTop: 8, padding: 12, borderRadius: 14, backgroundColor: '#F4F7FF', borderWidth: 1, borderColor: '#D7E4FF' },
+  heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  month: { color: '#071B3D', fontSize: 16, fontWeight: '800' },
+  arrow: { paddingHorizontal: 14, paddingVertical: 4 }, arrowText: { color: '#1458D4', fontSize: 28 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' }, weekday: { width: '14.2857%', textAlign: 'center', color: '#526079', fontWeight: '700', paddingVertical: 7 },
+  day: { width: '14.2857%', height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
+  dayText: { color: '#14264A', fontSize: 15 }, selected: { backgroundColor: '#1458D4' }, selectedText: { color: '#FFFFFF', fontWeight: '800' },
+  clear: { color: '#1458D4', fontWeight: '800', padding: 10, textAlign: 'center' },
+});
 function PasswordField({
   label,
   value,
@@ -2833,6 +3553,16 @@ const actionUi = StyleSheet.create({
   },
   switchText: { fontSize: 10, color: "#2563EB", fontWeight: "900" },
   formHelp: { fontSize: 12, lineHeight: 18, color: "#667085", marginTop: 7 },
+  manualCard: {
+    marginTop: 18,
+    padding: 14,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    backgroundColor: "#F5F9FF",
+  },
+  manualTitle: { color: "#102A56", fontSize: 15, fontWeight: "900" },
+  manualText: { color: "#667085", fontSize: 12, lineHeight: 18, marginTop: 5 },
 });
 const newProductUi = StyleSheet.create({
   quantityNotice: {
@@ -3412,8 +4142,69 @@ const otp = StyleSheet.create({
   cancel: { color: "#667085", fontWeight: "700" },
 });
 
+const workspaceUi = StyleSheet.create({
+  languagePicker: { marginTop: 10, padding: 12, borderRadius: 14, backgroundColor: "#F5F8FF", borderWidth: 1, borderColor: "#D7E4FF" },
+  languagePickerCompact: { width: "100%", marginTop: 16, marginBottom: 12 },
+  languagePickerTitle: { color: "#071B3D", fontSize: 13, fontWeight: "900" },
+  languagePickerRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 9 },
+  languageChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E4FF" },
+  languageChipActive: { backgroundColor: "#1458D4", borderColor: "#1458D4" },
+  languageChipText: { color: "#31517F", fontSize: 13, fontWeight: "800" },
+  languageChipTextActive: { color: "#FFFFFF" },
+  languagePickerHint: { color: "#526079", fontSize: 12, marginTop: 9 },
+  bottomNav: { flexDirection: "row", backgroundColor: "#FFFFFF", borderTopWidth: 1, borderColor: "#DDE7F6", paddingHorizontal: 4, paddingTop: 6, paddingBottom: Platform.OS === "ios" ? 12 : 8 },
+  bottomItem: { flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center", borderRadius: 12 },
+  bottomItemActive: { backgroundColor: "#EAF1FF" },
+  bottomIcon: { color: "#526079", fontSize: 21, fontWeight: "800", lineHeight: 24 },
+  bottomText: { color: "#526079", fontSize: 11, fontWeight: "700", marginTop: 2 },
+  bottomTextActive: { color: "#1458D4" },
+  choiceRow: { padding: 12, marginTop: 6, borderRadius: 12, backgroundColor: "#F5F8FF", borderWidth: 1, borderColor: "#D7E4FF" },
+  choiceRowActive: { borderColor: "#1458D4", backgroundColor: "#EAF1FF" },
+  choiceName: { color: "#071B3D", fontWeight: "800", fontSize: 15 },
+  choiceDetail: { color: "#526079", fontSize: 12, marginTop: 2 },
+  choiceSelected: { color: "#087A62", fontWeight: "800", marginTop: 8 },
+  choiceHint: { color: "#526079", fontSize: 13, marginTop: 8 },
+  wrapChoices: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  tabs: { gap: 8, paddingVertical: 4, paddingRight: 20 },
+  tab: { paddingVertical: 10, paddingHorizontal: 15, borderRadius: 999, backgroundColor: "#EAF1FF", borderWidth: 1, borderColor: "#D7E4FF" },
+  tabActive: { backgroundColor: "#1458D4", borderColor: "#1458D4" },
+  tabText: { color: "#31517F", fontWeight: "800", fontSize: 13 },
+  tabTextActive: { color: "#FFFFFF" },
+  buttonRow: { flexDirection: "row", gap: 10, marginTop: 18 },
+  primaryButton: { flex: 1, alignItems: "center", padding: 13, borderRadius: 14, backgroundColor: "#FFFFFF" },
+  primaryText: { color: "#1458D4", fontWeight: "900" },
+  secondaryButton: { flex: 1, alignItems: "center", padding: 13, borderRadius: 14, borderWidth: 1, borderColor: "rgba(255,255,255,.28)" },
+  secondaryText: { color: "#FFFFFF", fontWeight: "900" },
+  businessStats: { flexDirection: "row", gap: 8, marginTop: 18 },
+  businessStat: { flex: 1, padding: 12, backgroundColor: "rgba(255,255,255,.08)", borderRadius: 14 },
+  statNumber: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
+  statLabel: { color: "#B8C7E4", fontSize: 11, marginTop: 3 },
+  sectionLabel: { color: "#95B7F7", fontWeight: "900", fontSize: 10, letterSpacing: 1, marginTop: 20, marginBottom: 8 },
+  businessRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,.13)" },
+  businessName: { color: "#FFFFFF", fontSize: 14, fontWeight: "800", maxWidth: 210 },
+  businessMeta: { color: "#B8C7E4", fontSize: 12, marginTop: 3, maxWidth: 220 },
+  accountRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#E5EAF2" },
+  accountName: { color: "#071B3D", fontWeight: "800" },
+  accountMeta: { color: "#526079", fontSize: 12 },
+  ownerAction: { marginTop: 14, alignItems: "center", padding: 13, borderRadius: 14, backgroundColor: "#1458D4" },
+  ownerActionText: { color: "#FFFFFF", fontWeight: "900" },
+  businessAmount: { color: "#FFCC80", fontSize: 15, fontWeight: "900" },
+  paidAmount: { color: "#65E4C2" },
+  modalFrame: { width: "100%", maxHeight: "90%", backgroundColor: "#FFFFFF", borderRadius: 24, overflow: "hidden" },
+  modalBody: { flexShrink: 1 },
+  modalCard: { padding: 20 },
+  modalFooter: { paddingHorizontal: 20, paddingBottom: 20, paddingTop: 8, backgroundColor: "#FFFFFF" },
+  modalHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  close: { color: "#071B3D", fontSize: 32, lineHeight: 34, paddingHorizontal: 6 },
+  modeRow: { flexDirection: "row", gap: 8, marginTop: 18 },
+  mode: { flex: 1, minHeight: 60, padding: 8, alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: "#D7E4FF" },
+  modeActive: { backgroundColor: "#1458D4", borderColor: "#1458D4" },
+  modeText: { color: "#31517F", fontWeight: "800", textAlign: "center", fontSize: 14 },
+  modeTextActive: { color: "#FFFFFF" },
+});
+
 const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: "#F2F5FB" },
+  page: { flex: 1, backgroundColor: "#F2F5FB", paddingTop: Platform.OS === "android" ? StatusBar.currentHeight ?? 0 : 0 },
   hero: { flex: 1, justifyContent: "center", padding: 30 },
   logo: { width: 82, height: 82, borderRadius: 24 },
   brand: { fontSize: 22, fontWeight: "800", color: "#07162F", marginTop: 18 },
@@ -3471,6 +4262,11 @@ const s = StyleSheet.create({
     color: "#07162F",
     marginBottom: 10,
   },
+  googleButton: { minHeight: 56, borderRadius: 14, borderWidth: 1, borderColor: "#CBD5E1", backgroundColor: "#FFFFFF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 18 },
+  googleButtonDisabled: { opacity: 0.55 },
+  googleButtonMark: { color: "#2563EB", fontSize: 20, fontWeight: "900" },
+  googleButtonText: { color: "#0F1F3D", fontSize: 15, fontWeight: "900" },
+  googleDivider: { color: "#667085", fontSize: 12, textAlign: "center", marginVertical: 14 },
   label: {
     fontSize: 13,
     fontWeight: "700",

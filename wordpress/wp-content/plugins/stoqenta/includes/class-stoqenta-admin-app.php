@@ -148,8 +148,8 @@ final class Admin_App
                 <table class="form-table"><tbody>
                     <tr><th><label for="stq-rzp-key">Razorpay Key ID</label></th><td><input id="stq-rzp-key" class="regular-text" name="key_id" autocomplete="off" placeholder="rzp_live_... for production"></td></tr>
                     <tr><th><label for="stq-rzp-secret">Razorpay Key Secret</label></th><td><input id="stq-rzp-secret" class="regular-text" name="key_secret" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved secret"></td></tr>
-                    <tr><th><label for="stq-rzp-plan">Monthly Plan ID</label></th><td><input id="stq-rzp-plan" class="regular-text" name="plan_id" autocomplete="off" required><p class="description">₹299/month plan.</p></td></tr>
-                    <tr><th><label for="stq-rzp-yearly-plan">Yearly Plan ID</label></th><td><input id="stq-rzp-yearly-plan" class="regular-text" name="yearly_plan_id" autocomplete="off"><p class="description">₹2,988/year plan, effectively ₹249/month. Leave blank until the Razorpay yearly plan is created.</p></td></tr>
+                    <tr><th><label for="stq-rzp-plan">Monthly Plan ID</label></th><td><input id="stq-rzp-plan" class="regular-text" name="plan_id" autocomplete="off" required><p class="description">₹499/month plan.</p></td></tr>
+                    <tr><th><label for="stq-rzp-yearly-plan">Yearly Plan ID</label></th><td><input id="stq-rzp-yearly-plan" class="regular-text" name="yearly_plan_id" autocomplete="off"><p class="description">₹4,999/year plan, effectively ₹417/month. Leave blank until the Razorpay yearly plan is created.</p></td></tr>
                     <tr><th><label for="stq-rzp-webhook">Webhook Secret</label></th><td><input id="stq-rzp-webhook" class="regular-text" name="webhook_secret" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved secret"></td></tr>
                 </tbody></table>
                 <?php submit_button('Save Razorpay settings'); ?>
@@ -282,13 +282,39 @@ final class Admin_App
                     <div class="stq-quick-actions"><button class="stq-quick stq-quick-in" data-movement="stock_in" type="button"><span>＋</span><strong>Stock In</strong><small>Receive inventory</small></button><button class="stq-quick stq-quick-out" data-movement="stock_out" type="button"><span>−</span><strong>Stock Out</strong><small>Record usage or sale</small></button></div>
                 </section>
                 <section class="stq-billing-card stq-card" data-tour="billing">
-                    <div><span id="stq-billing-kicker" class="stq-card-kicker">₹1 / 21-DAY INTRO</span><h2 id="stq-billing-title">Loading your plan…</h2><p id="stq-billing-copy">Your intro offer and billing details will appear here.</p><small>₹1 for 21 days · monthly ₹299 or yearly ₹2,988 · 7-day payment notice</small></div>
-                    <div class="stq-billing-action"><strong id="stq-billing-price">₹299</strong><span id="stq-billing-period">per month</span><label class="stq-billing-choice">Billing<select id="stq-billing-cycle"><option value="monthly">Monthly · ₹299</option><option value="yearly">Yearly · ₹2,988</option></select></label><button id="stq-billing-button" class="stq-button" type="button" disabled>Loading…</button><small>Yearly saves ₹600/year</small></div>
+                    <div><span id="stq-billing-kicker" class="stq-card-kicker">₹1 / 21-DAY INTRO</span><h2 id="stq-billing-title">Loading your plan…</h2><p id="stq-billing-copy">Your intro offer and billing details will appear here.</p><small>₹1 for 21 days · monthly ₹499 or yearly ₹4,999 · 7-day payment notice</small></div>
+                    <div class="stq-billing-action"><strong id="stq-billing-price">₹499</strong><span id="stq-billing-period">per month</span><label class="stq-billing-choice">Billing<select id="stq-billing-cycle"><option value="monthly">Monthly · ₹499</option><option value="yearly">Yearly · ₹4,999</option></select></label><button id="stq-billing-button" class="stq-button" type="button" disabled>Loading…</button><small>Yearly saves ₹989/year</small></div>
                 </section>
                 <section class="stq-toolbar stq-card" data-tour="store">
                     <label>Business<select id="stq-organization"></select></label>
                     <label>Store<select id="stq-store"></select></label>
                     <button id="stq-refresh" class="stq-button stq-secondary">Refresh</button>
+                </section>
+                <section id="stq-staff-card" class="stq-card" hidden>
+                    <div class="stq-section-heading"><div><span class="stq-card-kicker">STAFF LOGINS</span><h2>Give every person their own login.</h2><p>Every stock movement, Udhari entry and purchase will show the staff member who recorded it.</p></div></div>
+                    <form id="stq-staff-form" class="stq-form-grid">
+                        <label>Staff name<input name="display_name" required placeholder="e.g. Raju"></label>
+                        <label>Unique User ID<input name="username" required autocomplete="username" placeholder="e.g. raju_counter"></label>
+                        <p class="stq-muted">This ID is unique across all Stoqenta accounts. Use lowercase letters, numbers, dots, hyphens, or underscores.</p>
+                        <label>Password<input name="password" required type="password" autocomplete="new-password" minlength="10" placeholder="At least 10 characters"></label>
+                        <label>Role<select name="role_key"><option value="cashier">Cashier — products and stock</option><option value="manager">Manager — store and team records</option></select></label>
+                        <button class="stq-button" type="submit">Create staff login</button>
+                    </form>
+                    <div class="stq-table-wrap"><table><thead><tr><th>Name</th><th>User ID</th><th>Role</th><th>Status</th></tr></thead><tbody id="stq-staff-body"></tbody></table></div>
+                </section>
+                <section id="stq-staff-payments-card" class="stq-card">
+                    <div class="stq-section-heading"><div><span class="stq-card-kicker">STAFF SALARY & ADVANCE</span><h2>Keep every staff payment clear.</h2><p>Staff can record their own amount received. Owners see every payment by person, month and date.</p></div></div>
+                    <form id="stq-staff-payment-form" class="stq-form-grid">
+                        <label id="stq-staff-payment-staff-label">Staff<select name="staff_user_id" id="stq-staff-payment-staff"></select></label>
+                        <label>Type<select name="payment_type"><option value="advance">Advance taken</option><option value="salary">Salary paid</option><option value="other">Other payment</option></select></label>
+                        <label>Amount<input name="amount" type="number" min="0.01" step="0.01" required placeholder="0"></label>
+                        <label>Date<input name="payment_date" type="date"></label>
+                        <label>Note (optional)<input name="note" placeholder="Cash / UPI / reason"></label>
+                        <button class="stq-button" type="submit">Save staff payment</button>
+                    </form>
+                    <label class="stq-filter-label">View month<input id="stq-staff-payment-month" type="month" aria-label="Filter staff payments by month"></label>
+                    <div id="stq-staff-payment-summary" class="stq-ai-summary"></div>
+                    <div class="stq-table-wrap"><table><thead><tr><th>Date</th><th>Staff</th><th>Type</th><th>Amount</th><th>Recorded by</th></tr></thead><tbody id="stq-staff-payments-body"></tbody></table></div>
                 </section>
                 <section class="stq-metrics" data-tour="metrics">
                     <article class="stq-metric-products"><span>Products</span><strong id="stq-product-count">0</strong><small>Active catalogue</small></article>
@@ -297,12 +323,14 @@ final class Admin_App
                 </section>
                 <section class="stq-grid">
                     <article class="stq-card stq-action-card" data-tour="product">
-                        <span class="stq-card-kicker">CATALOGUE</span><h2>Add a product</h2><p>Create the item once, then track every movement.</p>
+                        <span class="stq-card-kicker">CATALOGUE</span><h2>Add a product</h2><p>Create the item once, then track every movement. Barcode is optional for loose, kg, litre or packet-based items.</p>
                         <form id="stq-product-form" class="stq-stack">
                             <label>Name<input name="name" required placeholder="Product name"></label>
                             <label>SKU<input name="sku" placeholder="SKU-001"></label>
-                            <label>Barcode<input name="barcode" placeholder="Scan or type"></label>
-                            <label>Unit<input name="unit" value="unit"></label>
+                            <label>Barcode (optional)<input name="barcode" placeholder="Scan, type, or leave blank"></label>
+                            <label>Unit<select name="unit">
+                                <option value="unit">Unit</option><option value="piece">Piece</option><option value="packet">Packet</option><option value="kg">Kilogram (kg)</option><option value="g">Gram (g)</option><option value="liter">Litre</option><option value="ml">Millilitre (ml)</option><option value="box">Box</option><option value="carton">Carton</option><option value="dozen">Dozen</option><option value="meter">Meter</option>
+                            </select></label>
                             <label>Minimum stock<input name="minimum_stock" type="number" min="0" step="0.0001" value="5"></label>
                             <label>Purchase price<input name="purchase_price" type="number" min="0" step="0.01" placeholder="Cost price"></label>
                             <label>Selling price<input name="selling_price" type="number" min="0" step="0.01" placeholder="Sale price"></label>
@@ -310,7 +338,7 @@ final class Admin_App
                         </form>
                     </article>
                     <article class="stq-card stq-action-card" data-tour="movement">
-                        <span class="stq-card-kicker">INVENTORY</span><h2>Record stock movement</h2><p>Stock changes only after you confirm this form.</p>
+                        <span class="stq-card-kicker">INVENTORY</span><h2>Record stock movement</h2><p>Select by product name when there is no barcode. Decimal quantity supports kg, litre and loose items.</p>
                         <div class="stq-hardware-scanner">
                             <strong>USB / Bluetooth scanner ready</strong>
                             <input id="stq-hardware-scan" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Click here, then scan" aria-describedby="stq-hardware-status">
@@ -319,7 +347,7 @@ final class Admin_App
                         <form id="stq-movement-form" class="stq-stack">
                             <label>Product<select name="product_id" id="stq-movement-product" required></select></label>
                             <label>Movement<select name="movement_type" id="stq-movement-type"><option value="stock_in">Stock in</option><option value="stock_out">Stock out</option><option value="sale">Sale / stock out</option><option value="damaged">Damaged</option><option value="return">Return</option><option value="adjustment">Adjustment</option></select></label>
-                            <label>Quantity<input name="quantity" type="number" step="0.0001" required value="1"></label>
+                            <label>Quantity / weight<input name="quantity" type="number" min="0.0001" step="0.0001" required value="1" placeholder="1, 0.5, 2.25"></label>
                             <label>Reason<input name="reason" placeholder="Optional note"></label>
                             <button class="stq-button" type="submit">Confirm movement</button>
                         </form>
@@ -334,7 +362,8 @@ final class Admin_App
                     <article class="stq-card stq-action-card">
                         <span class="stq-card-kicker">UDHARI BOOK</span><h2>Customer credit</h2><p>Record who owes money and keep payment follow-up clear.</p>
                         <form id="stq-udhari-form" class="stq-stack">
-                            <label>Customer name<input name="customer_name" required placeholder="Customer name"></label>
+                            <label>Customer<select id="stq-udhari-customer" name="customer_id"><option value="">New customer</option></select></label>
+                            <label>New customer name<input name="customer_name" required placeholder="Customer name"></label>
                             <label>Phone<input name="customer_phone" placeholder="WhatsApp / mobile number"></label>
                             <label>Type<select name="entry_type"><option value="credit">Credit given</option><option value="payment">Payment received</option></select></label>
                             <label>Amount<input name="amount" type="number" min="0.01" step="0.01" required></label>

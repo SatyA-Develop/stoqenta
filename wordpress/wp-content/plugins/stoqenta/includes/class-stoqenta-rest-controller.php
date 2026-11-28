@@ -35,6 +35,11 @@ final class Rest_Controller
             'callback' => array($this, 'me'),
             'permission_callback' => array($this, 'authenticated'),
         ));
+        register_rest_route(self::NAMESPACE, '/me/contact', array(
+            'methods' => WP_REST_Server::EDITABLE,
+            'callback' => array($this, 'update_contact'),
+            'permission_callback' => array($this, 'authenticated'),
+        ));
         register_rest_route(self::NAMESPACE, '/business-categories', array(
             'methods' => WP_REST_Server::READABLE,
             'callback' => array($this, 'categories'),
@@ -68,6 +73,38 @@ final class Rest_Controller
                 'methods' => WP_REST_Server::CREATABLE,
                 'callback' => array($this, 'create_store'),
                 'permission_callback' => fn (WP_REST_Request $request): bool => $this->can_for_organization($request, 'stores.manage'),
+            ),
+            'args' => array('organization_id' => array('sanitize_callback' => 'absint')),
+        ));
+        register_rest_route(self::NAMESPACE, '/organizations/(?P<organization_id>\d+)/members', array(
+            array(
+                'methods' => WP_REST_Server::READABLE,
+                'callback' => array($this, 'members'),
+                'permission_callback' => fn (WP_REST_Request $request): bool => $this->can_for_organization($request, 'members.read'),
+            ),
+            array(
+                'methods' => WP_REST_Server::CREATABLE,
+                'callback' => array($this, 'create_member'),
+                'permission_callback' => fn (WP_REST_Request $request): bool => $this->is_owner($request),
+            ),
+            'args' => array('organization_id' => array('sanitize_callback' => 'absint')),
+        ));
+        register_rest_route(self::NAMESPACE, '/organizations/(?P<organization_id>\d+)/members/(?P<user_id>\d+)/status', array(
+            'methods' => WP_REST_Server::EDITABLE,
+            'callback' => array($this, 'set_member_status'),
+            'permission_callback' => fn (WP_REST_Request $request): bool => $this->is_owner($request),
+            'args' => array('organization_id' => array('sanitize_callback' => 'absint'), 'user_id' => array('sanitize_callback' => 'absint')),
+        ));
+        register_rest_route(self::NAMESPACE, '/organizations/(?P<organization_id>\d+)/staff-payments', array(
+            array(
+                'methods' => WP_REST_Server::READABLE,
+                'callback' => array($this, 'staff_payments'),
+                'permission_callback' => fn (WP_REST_Request $request): bool => $this->staff_payments_can_read($request),
+            ),
+            array(
+                'methods' => WP_REST_Server::CREATABLE,
+                'callback' => array($this, 'record_staff_payment'),
+                'permission_callback' => fn (WP_REST_Request $request): bool => $this->staff_payments_can_write($request),
             ),
             'args' => array('organization_id' => array('sanitize_callback' => 'absint')),
         ));
@@ -108,21 +145,21 @@ final class Rest_Controller
         return new WP_REST_Response(array(
             'checked_at' => gmdate('c'),
             'android' => array(
-                'version' => '0.5.7',
-                'build' => 21,
+                'version' => '0.5.21',
+                'build' => 35,
                 'available' => true,
                 'required' => false,
-                'url' => plugins_url('downloads/Stoqenta-Android-0.5.7-global-arm64.apk', STOQENTA_PLUGIN_FILE),
-                'notes' => 'Improves button visibility, responsive spacing, and text wrapping across small screens.',
+                'url' => plugins_url('downloads/Stoqenta-0.5.21.apk', STOQENTA_PLUGIN_FILE),
+                'notes' => 'Improved safe sync errors for stock updates and clearer recovery guidance.',
             ),
-            'ios' => array('version' => '0.5.7', 'build' => 21, 'available' => false, 'required' => false, 'url' => '', 'notes' => 'App Store/TestFlight release pending Apple signing.'),
+            'ios' => array('version' => '0.5.8', 'build' => 22, 'available' => false, 'required' => false, 'url' => '', 'notes' => 'App Store/TestFlight release pending Apple signing.'),
             'windows' => array(
-                'version' => '0.4.2',
-                'build' => 5,
+                'version' => '0.4.3',
+                'build' => 6,
                 'available' => true,
                 'required' => false,
-                'url' => plugins_url('downloads/Stoqenta-Setup-0.4.2.exe', STOQENTA_PLUGIN_FILE),
-                'notes' => 'Hosted Stoqenta workspace with automatic update checks.',
+                'url' => plugins_url('downloads/Stoqenta-Setup-0.4.3.exe', STOQENTA_PLUGIN_FILE),
+                'notes' => 'Latest Stoqenta desktop workspace with the current live web experience.',
             ),
             'macos' => array('version' => '0.4.0', 'build' => 4, 'available' => false, 'required' => false, 'url' => '', 'notes' => 'macOS release pending Apple signing and notarization.'),
             'web' => array('version' => STOQENTA_VERSION, 'available' => true, 'url' => home_url('/app/'), 'notes' => 'The web application always opens the latest deployed version.'),
@@ -146,8 +183,20 @@ final class Rest_Controller
             'id' => $user->ID,
             'name' => $user->display_name,
             'email' => $user->user_email,
+            'mobile' => (string) get_user_meta((int) $user->ID, 'stoqenta_mobile', true),
             'organizations' => $memberships ?: array(),
         ));
+    }
+
+    public function update_contact(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        $mobile = sanitize_text_field((string) (((array) $request->get_json_params())['mobile'] ?? ''));
+        $digits = preg_replace('/\D+/', '', $mobile);
+        if (! is_string($digits) || strlen($digits) < 10 || strlen($digits) > 15) {
+            return new WP_Error('stoqenta_mobile_invalid', __('Enter a valid shop-owner mobile number.', 'stoqenta'), array('status' => 400));
+        }
+        update_user_meta(get_current_user_id(), 'stoqenta_mobile', $mobile);
+        return new WP_REST_Response(array('mobile' => $mobile));
     }
 
     public function categories(): WP_REST_Response
@@ -244,6 +293,50 @@ final class Rest_Controller
         }
     }
 
+    public function members(WP_REST_Request $request): WP_REST_Response
+    {
+        return new WP_REST_Response(array('items' => $this->organizations->members(absint($request['organization_id']))));
+    }
+
+    public function create_member(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        try {
+            return new WP_REST_Response($this->organizations->create_member(absint($request['organization_id']), (array) $request->get_json_params(), get_current_user_id()), 201);
+        } catch (RuntimeException $error) {
+            return $this->service_error($error);
+        }
+    }
+
+    public function set_member_status(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        try {
+            $data = (array) $request->get_json_params();
+            $status = 'inactive' === sanitize_key((string) ($data['status'] ?? 'inactive')) ? 'inactive' : 'active';
+            $this->organizations->set_member_status(absint($request['organization_id']), absint($request['user_id']), $status, get_current_user_id());
+            return new WP_REST_Response(array('user_id' => absint($request['user_id']), 'status' => $status));
+        } catch (RuntimeException $error) {
+            return $this->service_error($error);
+        }
+    }
+
+    public function staff_payments(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        try {
+            return new WP_REST_Response(array('items' => $this->organizations->staff_payments(absint($request['organization_id']), get_current_user_id(), sanitize_text_field((string) $request->get_param('month')))));
+        } catch (RuntimeException $error) {
+            return $this->service_error($error);
+        }
+    }
+
+    public function record_staff_payment(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        try {
+            return new WP_REST_Response($this->organizations->record_staff_payment(absint($request['organization_id']), (array) $request->get_json_params(), get_current_user_id()), 201);
+        } catch (RuntimeException $error) {
+            return $this->service_error($error);
+        }
+    }
+
     public function subscription_checkout(WP_REST_Request $request): WP_REST_Response|WP_Error
     {
         try {
@@ -265,10 +358,30 @@ final class Rest_Controller
         return is_user_logged_in() && Access::can(get_current_user_id(), absint($request['organization_id']), $permission);
     }
 
+    private function is_owner(WP_REST_Request $request): bool
+    {
+        $organization_id = absint($request['organization_id']);
+        $membership = Access::membership(get_current_user_id(), $organization_id);
+        return is_user_logged_in() && is_array($membership) && 'owner' === (string) $membership['role_key'] && Access::can(get_current_user_id(), $organization_id, 'members.manage');
+    }
+
+    private function staff_payments_can_read(WP_REST_Request $request): bool
+    {
+        return is_user_logged_in() && null !== Access::membership(get_current_user_id(), absint($request['organization_id']));
+    }
+
+    private function staff_payments_can_write(WP_REST_Request $request): bool
+    {
+        return is_user_logged_in() && Access::can(get_current_user_id(), absint($request['organization_id']), 'inventory.manage');
+    }
+
     private function service_error(RuntimeException $error): WP_Error
     {
         $code = sanitize_key($error->getMessage());
         $conflict = str_contains($code, 'insert_failed') || str_contains($code, 'unavailable');
-        return new WP_Error('stoqenta_' . $code, __('The request could not be completed.', 'stoqenta'), array('status' => $conflict ? 409 : 400));
+        $messages = array(
+            'staff_username_taken' => __('This User ID is already taken. Choose another unique ID.', 'stoqenta'),
+        );
+        return new WP_Error('stoqenta_' . $code, $messages[$code] ?? __('The request could not be completed.', 'stoqenta'), array('status' => $conflict ? 409 : 400));
     }
 }

@@ -30,8 +30,15 @@ final class Auth_Service
     {
         $user = wp_authenticate($identity, $password);
         if (is_wp_error($user)) throw new RuntimeException('invalid_credentials');
+        return $this->create_session_for_user((int) $user->ID, $device_id, $device_name);
+    }
+
+    /** @return array<string,mixed> */
+    public function create_session_for_user(int $user_id, string $device_id, string $device_name): array
+    {
+        if ($user_id <= 0 || ! get_user_by('id', $user_id)) throw new RuntimeException('invalid_user');
         if ('' === $device_id || strlen($device_id) > 190) throw new RuntimeException('device_id_required');
-        return $this->create_session((int) $user->ID, $device_id, $device_name);
+        return $this->create_session($user_id, $device_id, $device_name);
     }
 
     /** @return array<string,mixed> */

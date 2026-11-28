@@ -1,4 +1,4 @@
-export const LOCAL_SCHEMA_VERSION = 1;
+export const LOCAL_SCHEMA_VERSION = 2;
 
 export const schemaStatements = [
   `CREATE TABLE IF NOT EXISTS local_schema_migrations (
@@ -30,6 +30,7 @@ export const schemaStatements = [
     session_id TEXT,
     movement_type TEXT NOT NULL,
     quantity_delta REAL NOT NULL,
+    shortage_override INTEGER NOT NULL DEFAULT 0,
     reverses_movement_id TEXT,
     local_created_at TEXT NOT NULL,
     sync_status TEXT NOT NULL DEFAULT 'PENDING',
