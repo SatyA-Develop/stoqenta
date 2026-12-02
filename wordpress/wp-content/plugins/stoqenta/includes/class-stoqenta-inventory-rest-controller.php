@@ -84,6 +84,12 @@ final class Inventory_REST_Controller
                 'args' => array('organization_id' => array('sanitize_callback' => 'absint')),
             ));
         }
+        register_rest_route(self::NAMESPACE, '/organizations/(?P<organization_id>\d+)/purchases/(?P<purchase_id>\d+)/payments', array(
+            'methods' => WP_REST_Server::CREATABLE,
+            'callback' => array($this, 'settle_purchase'),
+            'permission_callback' => fn (WP_REST_Request $request): bool => $this->can($request, 'inventory.manage'),
+            'args' => array('organization_id' => array('sanitize_callback' => 'absint'), 'purchase_id' => array('sanitize_callback' => 'absint')),
+        ));
         register_rest_route(self::NAMESPACE, '/organizations/(?P<organization_id>\d+)/exports/(?P<kind>[a-z_-]+)', array(
             'methods' => WP_REST_Server::READABLE,
             'callback' => array($this, 'export_csv'),
@@ -252,7 +258,9 @@ final class Inventory_REST_Controller
             ), ARRAY_A);
         } else {
             $rows = $wpdb->get_results($wpdb->prepare(
-                "SELECT p.*,s.name AS supplier_name,s.phone AS supplier_phone,u.display_name AS created_by_name FROM $table p LEFT JOIN {$t['suppliers']} s ON s.id=p.supplier_id LEFT JOIN {$wpdb->users} u ON u.ID=p.created_by
+                "SELECT p.*,s.name AS supplier_name,s.phone AS supplier_phone,u.display_name AS created_by_name,
+                 GREATEST(p.paid_amount,(SELECT COALESCE(SUM(pp.amount),0) FROM {$t['purchase_payments']} pp WHERE pp.purchase_id=p.id)) AS settled_amount
+                 FROM $table p LEFT JOIN {$t['suppliers']} s ON s.id=p.supplier_id LEFT JOIN {$wpdb->users} u ON u.ID=p.created_by
                  WHERE p.organization_id=%d AND (%d=0 OR p.store_id=%d) ORDER BY p.purchase_date DESC,p.id DESC LIMIT 200",
                 $organization_id, $store_id, $store_id
             ), ARRAY_A);
@@ -391,8 +399,32 @@ final class Inventory_REST_Controller
         global $wpdb; $t = Database::tables(); $data = (array) $request->get_json_params(); $now = current_time('mysql', true);
         $store_id = absint($data['store_id'] ?? 0); if (! $store_id || ! Access::store_belongs_to_organization($store_id, absint($request['organization_id']))) return new WP_Error('stoqenta_store_not_found','Store not found.',array('status'=>404));
         $amount = (float)($data['amount'] ?? 0); $paid = max(0, (float)($data['paid_amount'] ?? 0)); if ($amount <= 0) return new WP_Error('stoqenta_amount_required','Amount required.',array('status'=>400));
-        $wpdb->insert($t['purchases'], array('organization_id'=>absint($request['organization_id']),'store_id'=>$store_id,'supplier_id'=>absint($data['supplier_id'] ?? 0) ?: null,'bill_number'=>sanitize_text_field((string)($data['bill_number'] ?? '')),'amount'=>number_format($amount,4,'.',''),'paid_amount'=>number_format($paid,4,'.',''),'purchase_date'=>$this->date_or_null($data['purchase_date'] ?? null) ?: gmdate('Y-m-d'),'due_date'=>$this->date_or_null($data['due_date'] ?? null),'note'=>sanitize_textarea_field((string)($data['note'] ?? '')),'status'=>$paid >= $amount ? 'paid' : ($paid > 0 ? 'partial' : 'unpaid'),'created_by'=>get_current_user_id(),'created_at'=>$now,'updated_at'=>$now));
-        return new WP_REST_Response(array('id'=>(int)$wpdb->insert_id,'amount'=>$amount,'paid_amount'=>$paid),201);
+        $ok = $wpdb->insert($t['purchases'], array('organization_id'=>absint($request['organization_id']),'store_id'=>$store_id,'supplier_id'=>absint($data['supplier_id'] ?? 0) ?: null,'bill_number'=>sanitize_text_field((string)($data['bill_number'] ?? '')),'amount'=>number_format($amount,4,'.',''),'paid_amount'=>number_format($paid,4,'.',''),'purchase_date'=>$this->date_or_null($data['purchase_date'] ?? null) ?: gmdate('Y-m-d'),'due_date'=>$this->date_or_null($data['due_date'] ?? null),'note'=>sanitize_textarea_field((string)($data['note'] ?? '')),'status'=>$paid >= $amount ? 'paid' : ($paid > 0 ? 'partial' : 'unpaid'),'created_by'=>get_current_user_id(),'created_at'=>$now,'updated_at'=>$now));
+        if (false === $ok) return new WP_Error('stoqenta_purchase_save_failed', 'Purchase could not be saved.', array('status'=>500));
+        $purchase_id = (int) $wpdb->insert_id;
+        if ($paid > 0) $wpdb->insert($t['purchase_payments'], array('organization_id'=>absint($request['organization_id']),'store_id'=>$store_id,'purchase_id'=>$purchase_id,'supplier_id'=>absint($data['supplier_id'] ?? 0) ?: null,'amount'=>number_format($paid,4,'.',''),'payment_date'=>$this->date_or_null($data['purchase_date'] ?? null) ?: gmdate('Y-m-d'),'note'=>'Initial payment','created_by'=>get_current_user_id(),'created_at'=>$now));
+        return new WP_REST_Response(array('id'=>$purchase_id,'amount'=>$amount,'paid_amount'=>$paid),201);
+    }
+
+    public function settle_purchase(WP_REST_Request $request): WP_REST_Response|WP_Error
+    {
+        global $wpdb; $t = Database::tables(); $data = (array) $request->get_json_params();
+        $organization_id = absint($request['organization_id']); $purchase_id = absint($request['purchase_id']);
+        $purchase = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$t['purchases']} WHERE id=%d AND organization_id=%d LIMIT 1", $purchase_id, $organization_id), ARRAY_A);
+        if (!is_array($purchase)) return new WP_Error('stoqenta_purchase_not_found','Purchase not found.',array('status'=>404));
+        $amount = (float)($data['amount'] ?? 0); if ($amount <= 0) return new WP_Error('stoqenta_amount_required','Settlement amount required.',array('status'=>400));
+        // Older purchases predate the payment-ledger table.  Their paid_amount is
+        // authoritative until a settlement entry is recorded, so never let a
+        // later settlement overwrite or double-count that original payment.
+        $recorded_settlements = (float)$wpdb->get_var($wpdb->prepare("SELECT COALESCE(SUM(amount),0) FROM {$t['purchase_payments']} WHERE purchase_id=%d", $purchase_id));
+        $settled = max((float)$purchase['paid_amount'], $recorded_settlements);
+        $remaining = max(0, (float)$purchase['amount'] - $settled);
+        if ($amount > $remaining + 0.0001) return new WP_Error('stoqenta_settlement_exceeds_due','Settlement is greater than the outstanding dealer balance.',array('status'=>400));
+        $now=current_time('mysql',true); $date=$this->date_or_null($data['payment_date'] ?? null) ?: wp_date('Y-m-d');
+        $ok=$wpdb->insert($t['purchase_payments'],array('organization_id'=>$organization_id,'store_id'=>(int)$purchase['store_id'],'purchase_id'=>$purchase_id,'supplier_id'=>$purchase['supplier_id'] ? (int)$purchase['supplier_id'] : null,'amount'=>number_format($amount,4,'.',''),'payment_date'=>$date,'note'=>sanitize_textarea_field((string)($data['note'] ?? '')),'created_by'=>get_current_user_id(),'created_at'=>$now));
+        if(false===$ok) return new WP_Error('stoqenta_settlement_save_failed','Payment could not be saved.',array('status'=>500));
+        $new_paid=$settled+$amount; $wpdb->update($t['purchases'],array('paid_amount'=>number_format($new_paid,4,'.',''),'status'=>$new_paid >= (float)$purchase['amount'] ? 'paid' : 'partial','updated_at'=>$now),array('id'=>$purchase_id));
+        return new WP_REST_Response(array('id'=>(int)$wpdb->insert_id,'purchase_id'=>$purchase_id,'amount'=>$amount,'payment_date'=>$date,'remaining'=>max(0,(float)$purchase['amount']-$new_paid)),201);
     }
 
     public function export_csv(WP_REST_Request $request): WP_REST_Response

@@ -6,7 +6,7 @@ namespace Stoqenta\Core;
 
 final class Database
 {
-    public const SCHEMA_VERSION = '2026112701';
+    public const SCHEMA_VERSION = '2026112901';
 
     /** @return array<string,string> */
     public static function tables(): array
@@ -38,6 +38,7 @@ final class Database
             'udhari_entries'         => $base . 'udhari_entries',
             'suppliers'              => $base . 'suppliers',
             'purchases'              => $base . 'purchases',
+            'purchase_payments'       => $base . 'purchase_payments',
             'staff_payments'         => $base . 'staff_payments',
             'idempotency_keys'       => $base . 'idempotency_keys',
             'auth_sessions'          => $base . 'auth_sessions',
@@ -394,6 +395,22 @@ final class Database
                 PRIMARY KEY  (id),
                 KEY organization_store_date (organization_id,store_id,purchase_date),
                 KEY supplier_status (supplier_id,status)
+            ) $charset;",
+            "CREATE TABLE {$t['purchase_payments']} (
+                id bigint unsigned NOT NULL AUTO_INCREMENT,
+                organization_id bigint unsigned NOT NULL,
+                store_id bigint unsigned NOT NULL,
+                purchase_id bigint unsigned NOT NULL,
+                supplier_id bigint unsigned NULL,
+                amount decimal(19,4) NOT NULL DEFAULT 0,
+                payment_date date NOT NULL,
+                note text NULL,
+                created_by bigint unsigned NOT NULL,
+                created_at datetime NOT NULL,
+                PRIMARY KEY  (id),
+                KEY purchase_date (purchase_id,payment_date),
+                KEY supplier_date (supplier_id,payment_date),
+                KEY organization_store_date (organization_id,store_id,payment_date)
             ) $charset;",
             "CREATE TABLE {$t['staff_payments']} (
                 id bigint unsigned NOT NULL AUTO_INCREMENT,

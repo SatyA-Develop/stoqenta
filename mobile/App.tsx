@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  KeyboardAvoidingView,
   Linking,
   Modal,
   Platform,
@@ -168,6 +169,7 @@ type Purchase = {
   bill_number?: string;
   amount: number;
   paid_amount: number;
+  settled_amount?: number | string;
   due_date?: string;
   purchase_date?: string;
   created_by_name?: string;
@@ -226,14 +228,14 @@ type Subscription = {
 type ScannedProduct = { id: number; name: string; unit?: string | undefined };
 type SetupMode = "business" | "store" | null;
 type AppNotice = { tone: "success" | "warning" | "info"; title: string; copy: string };
-function SearchChoices({ label, query, onQuery, choices, selectedId, onSelect, placeholder, incomplete = false }: { label: string; query: string; onQuery: (value: string) => void; choices: { id: number; name: string; detail?: string | undefined }[]; selectedId: number | null; onSelect: (id: number) => void; placeholder: string; incomplete?: boolean }) {
+function SearchChoices({ label, query, onQuery, choices, selectedId, onSelect, placeholder, incomplete = false, onUseCustom }: { label: string; query: string; onQuery: (value: string) => void; choices: { id: number; name: string; detail?: string | undefined }[]; selectedId: number | null; onSelect: (id: number) => void; placeholder: string; incomplete?: boolean; onUseCustom?: (name: string) => void }) {
   const matches = choices.filter((item) => `${item.name} ${item.detail ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()));
   const selected = choices.find((item) => Number(item.id) === selectedId);
   return <View><Field label={label} value={query} onChangeText={onQuery} placeholder={placeholder} />
     {selected && <Text style={workspaceUi.choiceSelected}>Selected: {selected.name}</Text>}
     {matches.slice(0, 6).map((item) => <Pressable key={String(item.id)} accessibilityRole="button" onPress={() => onSelect(Number(item.id))} style={[workspaceUi.choiceRow, selectedId === Number(item.id) && workspaceUi.choiceRowActive]}><Text style={workspaceUi.choiceName}>{item.name}</Text>{!!item.detail && <Text style={workspaceUi.choiceDetail}>{item.detail}</Text>}</Pressable>)}
     {matches.length > 6 && <Text style={workspaceUi.choiceHint}>Type more to narrow the list.</Text>}
-    {query.trim() && !matches.length && <Text style={workspaceUi.choiceHint}>{incomplete ? "Search may be incomplete." : "No match found."}</Text>}
+    {query.trim() && !matches.length && <><Text style={workspaceUi.choiceHint}>{incomplete ? "Search may be incomplete." : "No match found."}</Text>{onUseCustom && <Pressable accessibilityRole="button" onPress={() => onUseCustom(query.trim())} style={workspaceUi.choiceRow}><Text style={workspaceUi.choiceName}>Use “{query.trim()}” as a new shop type</Text><Text style={workspaceUi.choiceDetail}>It will be saved for future Stoqenta users.</Text></Pressable>}</>}
   </View>;
 }
 const PRODUCT_UNITS = [
@@ -333,18 +335,19 @@ export default function App() {
         Number(release.build) <= installed
       )
         return;
+      const actions = [
+        ...(release.required ? [] : [{ text: "Later", style: "cancel" as const }]),
+        {
+          text: "Update now",
+          onPress: () => {
+            Linking.openURL(release.url).catch(() => undefined);
+          },
+        },
+      ];
       Alert.alert(
         `Stoqenta ${release.version} is available`,
-        release.notes || "Update for the latest improvements.",
-        [
-          { text: "Later", style: "cancel" },
-          {
-            text: "Update now",
-            onPress: () => {
-              Linking.openURL(release.url).catch(() => undefined);
-            },
-          },
-        ],
+        `${release.notes || "Update for the latest improvements."}${release.required ? " This update is required before you can continue." : ""}`,
+        actions,
       );
     };
     check().catch(() => undefined);
@@ -368,7 +371,7 @@ export default function App() {
     SecureStore.setItemAsync("stoqenta.language", next).catch(() => undefined);
   };
   const register = async () => {
-    if (!categories.length || !form.business_category_id) {
+    if (!categories.length || (!form.business_category_id && !form.business_category_other.trim())) {
       Alert.alert(
         "Choose a business category",
         "Connect to the Stoqenta server and load the business categories before registering.",
@@ -522,6 +525,7 @@ export default function App() {
     );
   return (
     <SafeAreaView style={s.page}>
+      <KeyboardAvoidingView style={s.page} behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={Platform.OS === "ios" ? 12 : 0}>
       <ScrollView
         style={s.formScroll}
         contentContainerStyle={s.formPage}
@@ -620,7 +624,7 @@ export default function App() {
                   <Text style={s.categoryRetry}>Tap to retry</Text>
                 </Pressable>
               ) : (
-                <SearchChoices label={t(language, "searchShopType")} query={categoryQuery} onQuery={(value) => { setCategoryQuery(value); update("business_category_id", 0); }} choices={categories} selectedId={Number(form.business_category_id)} onSelect={(id) => { update("business_category_id", id); setCategoryQuery(categories.find((c) => Number(c.id) === id)?.name ?? ""); }} placeholder="Grocery, chicken shop, pharmacy…" />
+                <SearchChoices label={t(language, "searchShopType")} query={categoryQuery} onQuery={(value) => { setCategoryQuery(value); update("business_category_id", 0); update("business_category_other", value); }} choices={categories} selectedId={Number(form.business_category_id)} onSelect={(id) => { update("business_category_id", id); update("business_category_other", ""); setCategoryQuery(categories.find((c) => Number(c.id) === id)?.name ?? ""); }} onUseCustom={(name) => { update("business_category_id", 0); update("business_category_other", name); setCategoryQuery(name); }} placeholder="Grocery, chicken shop, pharmacy…" />
               )}
               {categories.some((c) => Number(c.id) === Number(form.business_category_id) && c.name.toLowerCase() === "other") && <Field label={t(language, "otherShop")} value={form.business_category_other} onChangeText={(value) => update("business_category_other", value)} placeholder="Tell us about your shop" />}
             </View>
@@ -635,7 +639,7 @@ export default function App() {
                 : t(language, "login")
           }
           onPress={screen === "register" ? register : login}
-          disabled={busy || (screen === "register" && !categories.length)}
+          disabled={busy || (screen === "register" && (!categories.length || (!form.business_category_id && !form.business_category_other.trim())))}
         />
         {busy && <ActivityIndicator color="#2563EB" />}
       </ScrollView>
@@ -659,6 +663,7 @@ export default function App() {
           setScreen("login");
         }}
       />
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -1016,7 +1021,7 @@ function WorkspaceSetup({
   const create = async () => {
     if (
       !storeName.trim() ||
-      (mode === "business" && (!name.trim() || !category))
+      (mode === "business" && (!name.trim() || (!category && !categoryOther.trim())))
     )
       return;
     if (mode === "business" && ownerMobile.replace(/\D/g, "").length < 10) {
@@ -1085,7 +1090,7 @@ function WorkspaceSetup({
               autoFocus
             />
             <Text style={s.label}>Business category</Text>
-            <SearchChoices label="Search shop type" query={categoryQuery} onQuery={(value) => { setCategoryQuery(value); setCategory(null); }} choices={categories} selectedId={category} onSelect={(id) => { setCategory(id); setCategoryQuery(categories.find((item) => Number(item.id) === id)?.name ?? ""); }} placeholder="Grocery, chicken shop, pharmacy…" />
+            <SearchChoices label="Search shop type" query={categoryQuery} onQuery={(value) => { setCategoryQuery(value); setCategory(null); setCategoryOther(value); }} choices={categories} selectedId={category} onSelect={(id) => { setCategory(id); setCategoryOther(""); setCategoryQuery(categories.find((item) => Number(item.id) === id)?.name ?? ""); }} onUseCustom={(name) => { setCategory(null); setCategoryOther(name); setCategoryQuery(name); }} placeholder="Grocery, chicken shop, pharmacy…" />
             {categories.some((item) => Number(item.id) === category && item.name.toLowerCase() === "other") && <Field label="What kind of shop? (optional)" value={categoryOther} onChangeText={setCategoryOther} />}
             <Field label="Shop-owner mobile / WhatsApp" value={ownerMobile} onChangeText={setOwnerMobile} keyboardType="phone-pad" />
           </>
@@ -1102,7 +1107,7 @@ function WorkspaceSetup({
           disabled={
             busy ||
             !storeName.trim() ||
-            (mode === "business" && (!name.trim() || !category))
+            (mode === "business" && (!name.trim() || (!category && !categoryOther.trim())))
           }
         />
         <Text style={setupUi.note}>
@@ -1161,6 +1166,10 @@ function Dashboard({
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [udhariOpen, setUdhariOpen] = useState(false);
   const [purchaseOpen, setPurchaseOpen] = useState(false);
+  const [purchaseSettlementId, setPurchaseSettlementId] = useState<number | null>(null);
+  const [settlementAmount, setSettlementAmount] = useState("");
+  const [settlementDate, setSettlementDate] = useState("");
+  const [settlementNote, setSettlementNote] = useState("");
   const [businessBusy, setBusinessBusy] = useState(false);
   const [creditCustomerId, setCreditCustomerId] = useState<number | null>(null);
   const [customerSearch, setCustomerSearch] = useState("");
@@ -1174,7 +1183,7 @@ function Dashboard({
   const [supplierLedgerId, setSupplierLedgerId] = useState<number | null>(null);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [staffOpen, setStaffOpen] = useState(false);
-  const [staffForm, setStaffForm] = useState({ display_name: "", username: "", password: "", role_key: "cashier" as "manager" | "cashier" });
+  const [staffForm, setStaffForm] = useState({ display_name: "", username: "", password: "", designation: "", role_key: "cashier" as "manager" | "cashier" });
   const [staffPayments, setStaffPayments] = useState<StaffPayment[]>([]);
   const [staffPaymentOpen, setStaffPaymentOpen] = useState(false);
   const [staffPaymentForm, setStaffPaymentForm] = useState({ staff_user_id: 0, payment_type: "advance" as "advance" | "salary" | "other", amount: "", payment_date: "", note: "" });
@@ -1320,15 +1329,15 @@ function Dashboard({
   };
   const saveStaff = async () => {
     if (!org || org.role_key !== "owner") return;
-    if (staffForm.username.trim().length < 3 || staffForm.password.length < 10) {
-      Alert.alert("Add a username and secure password", "Use a username with at least 3 characters and a password with at least 10 characters including letters and numbers.");
+    if (!/[a-z]/i.test(staffForm.username) || staffForm.username.trim().length < 3 || staffForm.password.length < 8) {
+      Alert.alert("Add a valid staff login", "Use a unique User ID with at least one letter, and a password with at least 8 characters.");
       return;
     }
     setBusinessBusy(true);
     try {
       const created = await client.authenticated<StaffMember>(`organizations/${org.id}/members`, { method: "POST", body: JSON.stringify({ ...staffForm, username: staffForm.username.trim(), display_name: staffForm.display_name.trim() || staffForm.username.trim(), default_store_id: store?.id }) });
       setStaff((current) => [...current, created]);
-      setStaffForm({ display_name: "", username: "", password: "", role_key: "cashier" });
+      setStaffForm({ display_name: "", username: "", password: "", designation: "", role_key: "cashier" });
       setStaffOpen(false);
       setNotice({ tone: "success", title: "Staff login created", copy: `${created.display_name} can now sign in using their username and password. Their future records will show their name.` });
     } catch (e) {
@@ -1503,6 +1512,19 @@ function Dashboard({
     } catch (error) {
       Alert.alert("Could not save purchase", error instanceof Error ? error.message : "Please try again.");
     } finally { setBusinessBusy(false); }
+  };
+  const savePurchaseSettlement = async () => {
+    if (!org || !purchaseSettlementId) return;
+    const amount = parsePositiveQuantity(settlementAmount);
+    if (!amount) { Alert.alert("Enter payment amount", "Enter the amount paid to this dealer."); return; }
+    setBusinessBusy(true);
+    try {
+      await client.authenticated(`organizations/${org.id}/purchases/${purchaseSettlementId}/payments`, { method: "POST", body: JSON.stringify({ amount, payment_date: settlementDate || undefined, note: settlementNote || undefined }) });
+      setPurchaseSettlementId(null); setSettlementAmount(""); setSettlementDate(""); setSettlementNote("");
+      setNotice({ tone: "success", title: "Dealer payment saved", copy: "The outstanding balance and dated payment history have been updated." });
+      await load();
+    } catch (e) { Alert.alert("Could not settle dealer credit", e instanceof Error ? e.message : "Please try again."); }
+    finally { setBusinessBusy(false); }
   };
   useEffect(() => {
     openLocalDatabase()
@@ -2090,7 +2112,8 @@ function Dashboard({
   const customerLedgerEntries = selectedCustomerLedger ? udhari.filter((entry) => Number(entry.customer_id) === Number(selectedCustomerLedger.id)) : [];
   const customerLedgerBalance = customerLedgerEntries.reduce((total, entry) => total + (entry.entry_type === "payment" ? -Number(entry.amount) : Number(entry.amount)), 0);
   const supplierLedgerEntries = selectedSupplierLedger ? purchases.filter((entry) => Number(entry.supplier_id) === Number(selectedSupplierLedger.id)) : [];
-  const supplierLedgerBalance = supplierLedgerEntries.reduce((total, entry) => total + Math.max(0, Number(entry.amount) - Number(entry.paid_amount || 0)), 0);
+  const outstandingPurchase = (entry: Purchase) => Math.max(0, Number(entry.amount) - Number(entry.settled_amount ?? entry.paid_amount ?? 0));
+  const supplierLedgerBalance = supplierLedgerEntries.reduce((total, entry) => total + outstandingPurchase(entry), 0);
   return (
     <SafeAreaView style={s.page}>
       <StockSuccess
@@ -2283,7 +2306,7 @@ function Dashboard({
           <ScrollView nestedScrollEnabled style={{ maxHeight: 310, marginTop: 4 }}>
             {businessFeed === "purchase" ? purchases.filter((entry) => `${entry.supplier_name ?? ""} ${entry.supplier_phone ?? ""} ${entry.bill_number ?? ""}`.toLowerCase().includes(businessSearch.trim().toLowerCase())).map((entry) => <Pressable key={entry.id} accessibilityRole="button" accessibilityLabel={`Open dealer history for ${entry.supplier_name || "direct purchase"}`} onPress={() => entry.supplier_id && setSupplierLedgerId(Number(entry.supplier_id))} style={workspaceUi.businessRow}><View style={{ flex: 1 }}><Text style={workspaceUi.businessName}>{entry.supplier_name || "Direct purchase"}</Text><Text style={workspaceUi.businessMeta}>{entry.bill_number || entry.purchase_date || "Purchase"} · Paid ₹{Number(entry.paid_amount || 0).toFixed(0)} · Left ₹{Math.max(0, Number(entry.amount) - Number(entry.paid_amount || 0)).toFixed(0)}{entry.created_by_name ? ` · By ${entry.created_by_name}` : ""}</Text></View><Text style={workspaceUi.businessAmount}>₹{Number(entry.amount).toFixed(0)}</Text></Pressable>) : udhari.filter((entry) => entry.entry_type === (businessFeed === "given" ? "credit" : "payment") && `${entry.customer_name ?? ""} ${entry.customer_phone ?? ""}`.toLowerCase().includes(businessSearch.trim().toLowerCase())).map((entry) => <View key={entry.id} style={{ marginBottom: 12 }}><Pressable accessibilityRole="button" accessibilityLabel={`Open udhari history for ${entry.customer_name || "customer"}`} onPress={() => entry.customer_id && setCustomerLedgerId(Number(entry.customer_id))} style={workspaceUi.businessRow}><View style={{ flex: 1 }}><Text style={workspaceUi.businessName}>{entry.customer_name || "Customer"}</Text><Text style={workspaceUi.businessMeta}>{entry.entry_type === "payment" ? "Payment received" : "Credit given"}{entry.due_date ? ` · Due ${entry.due_date}` : ""}{entry.created_by_name ? ` · By ${entry.created_by_name}` : ""}</Text></View><Text style={[workspaceUi.businessAmount, entry.entry_type === "payment" && workspaceUi.paidAmount]}>{entry.entry_type === "payment" ? "+" : "−"}₹{Number(entry.amount).toFixed(0)}</Text></Pressable>{entry.entry_type === "credit" && <Pressable accessibilityRole="button" accessibilityLabel={`Prepare WhatsApp reminder for ${entry.customer_name || "customer"}`} onPress={() => confirmUdhariDraft(entry)} style={workspaceUi.secondaryButton}><Text style={workspaceUi.secondaryText}>WhatsApp draft</Text></Pressable>}</View>)}
           </ScrollView>
-          {businessFeed === "purchase" && suppliers.map((supplier) => { const supplierPurchases = purchases.filter((purchase) => Number(purchase.supplier_id) === Number(supplier.id)); const due = supplierPurchases.reduce((sum, purchase) => sum + Math.max(0, Number(purchase.amount) - Number(purchase.paid_amount || 0)), 0); return supplierPurchases.length ? <Pressable key={supplier.id} accessibilityRole="button" accessibilityLabel={`Open dealer history for ${supplier.name}`} onPress={() => setSupplierLedgerId(Number(supplier.id))} style={workspaceUi.businessRow}><View><Text style={workspaceUi.businessName}>{supplier.name}</Text><Text style={workspaceUi.businessMeta}>{supplierPurchases.length} purchase(s) · Tap for full dealer history</Text></View><Text style={workspaceUi.businessAmount}>₹{due.toFixed(0)}</Text></Pressable> : null; })}
+          {businessFeed === "purchase" && suppliers.map((supplier) => { const supplierPurchases = purchases.filter((purchase) => Number(purchase.supplier_id) === Number(supplier.id)); const due = supplierPurchases.reduce((sum, purchase) => sum + outstandingPurchase(purchase), 0); return supplierPurchases.length ? <Pressable key={supplier.id} accessibilityRole="button" accessibilityLabel={`Open dealer history for ${supplier.name}`} onPress={() => setSupplierLedgerId(Number(supplier.id))} style={workspaceUi.businessRow}><View style={workspaceUi.businessCopy}><Text style={workspaceUi.businessName}>{supplier.name}</Text><Text style={workspaceUi.businessMeta}>{supplierPurchases.length} purchase(s) · Tap for full dealer history</Text></View><Text style={workspaceUi.businessAmount}>₹{due.toFixed(0)}</Text></Pressable> : null; })}
           <Text style={growthUi.status}>WhatsApp opens a draft. Review and tap Send yourself; no message is sent automatically.</Text>
         </View>}
         {workspaceTab === "stock" && <>
@@ -2803,18 +2826,28 @@ function Dashboard({
           <View style={workspaceUi.modalHeading}><View><Text style={s.panelTitle}>{selectedSupplierLedger?.name ?? "Dealer"}</Text><Text style={workspaceUi.choiceHint}>{selectedSupplierLedger?.phone || "Purchase history"}</Text></View><Pressable onPress={() => setSupplierLedgerId(null)}><Text style={workspaceUi.close}>×</Text></Pressable></View>
           <View style={workspaceUi.businessRow}><View><Text style={workspaceUi.businessMeta}>TOTAL DEALER BALANCE</Text><Text style={workspaceUi.choiceHint}>Outstanding across every purchase</Text></View><Text style={workspaceUi.businessAmount}>₹{supplierLedgerBalance.toFixed(0)}</Text></View>
           <Text style={workspaceUi.sectionLabel}>PURCHASE HISTORY</Text>
-          {supplierLedgerEntries.map((entry) => <View key={entry.id} style={workspaceUi.accountRow}><View style={{ flex: 1 }}><Text style={workspaceUi.accountName}>{entry.bill_number || "Purchase"}</Text><Text style={workspaceUi.accountMeta}>{entry.purchase_date} · Paid ₹{Number(entry.paid_amount || 0).toFixed(0)} · Left ₹{Math.max(0, Number(entry.amount) - Number(entry.paid_amount || 0)).toFixed(0)}{entry.due_date ? ` · Due ${entry.due_date}` : ""}</Text></View><Text style={workspaceUi.businessAmount}>₹{Number(entry.amount).toFixed(0)}</Text></View>)}
+          {supplierLedgerEntries.map((entry) => <View key={entry.id} style={workspaceUi.accountRow}><View style={{ flex: 1 }}><Text style={workspaceUi.accountName}>{entry.bill_number || "Purchase"}</Text><Text style={workspaceUi.accountMeta}>{entry.purchase_date} · Paid ₹{Number(entry.settled_amount ?? entry.paid_amount ?? 0).toFixed(0)} · Left ₹{outstandingPurchase(entry).toFixed(0)}{entry.due_date ? ` · Due ${entry.due_date}` : ""}</Text>{outstandingPurchase(entry) > 0 && <Pressable accessibilityRole="button" onPress={() => { setPurchaseSettlementId(Number(entry.id)); setSettlementAmount(""); setSettlementDate(""); setSettlementNote(""); }}><Text style={workspaceUi.settleLink}>Settle dealer credit</Text></Pressable>}</View><Text style={workspaceUi.businessAmount}>₹{Number(entry.amount).toFixed(0)}</Text></View>)}
         </ScrollView></View></View>
+      </Modal>
+      <Modal visible={!!purchaseSettlementId} transparent animationType="slide" onRequestClose={() => setPurchaseSettlementId(null)}>
+        <View style={s.modalShade}><View style={workspaceUi.modalFrame}><ScrollView style={workspaceUi.modalBody} contentContainerStyle={workspaceUi.modalCard} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+          <View style={workspaceUi.modalHeading}><Text style={s.panelTitle}>Settle dealer credit</Text><Pressable onPress={() => setPurchaseSettlementId(null)}><Text style={workspaceUi.close}>×</Text></Pressable></View>
+          <Text style={s.copy}>Record the amount you paid to this dealer. Stoqenta keeps the payment date and remaining balance.</Text>
+          <Field label="Amount paid now" value={settlementAmount} onChangeText={(value) => setSettlementAmount(sanitizeDecimalInput(value))} keyboardType="decimal-pad" placeholder="0" />
+          <DateField label="Payment date (defaults to today)" value={settlementDate} onChange={setSettlementDate} />
+          <Field label="Note (optional)" value={settlementNote} onChangeText={setSettlementNote} placeholder="Cash / UPI reference" />
+        </ScrollView><View style={workspaceUi.modalFooter}><Button text={businessBusy ? "Saving…" : "Save dealer payment"} onPress={savePurchaseSettlement} disabled={businessBusy} /></View></View></View>
       </Modal>
       <Modal visible={staffOpen} transparent animationType="slide" onRequestClose={() => setStaffOpen(false)}>
         <View style={s.modalShade}><View style={workspaceUi.modalFrame}><ScrollView style={workspaceUi.modalBody} contentContainerStyle={workspaceUi.modalCard} keyboardShouldPersistTaps="handled">
           <View style={workspaceUi.modalHeading}><Text style={s.panelTitle}>Add staff login</Text><Pressable onPress={() => setStaffOpen(false)}><Text style={workspaceUi.close}>×</Text></Pressable></View>
           <Text style={s.copy}>Give every person their own login. Never share the owner password.</Text>
           <Field label="Staff name" value={staffForm.display_name} onChangeText={(display_name) => setStaffForm((current) => ({ ...current, display_name }))} placeholder="e.g. Raju" />
+          <Field label="Designation (what they do)" value={staffForm.designation} onChangeText={(designation) => setStaffForm((current) => ({ ...current, designation }))} placeholder="e.g. Counter helper, delivery, cleaner" />
           <Field label="Unique User ID" value={staffForm.username} autoCapitalize="none" onChangeText={(username) => setStaffForm((current) => ({ ...current, username: username.replace(/\s/g, "").toLowerCase() }))} placeholder="e.g. raju_counter" />
           <Text style={workspaceUi.choiceHint}>This ID must be unique across all Stoqenta accounts. Use lowercase letters, numbers, dots, hyphens, or underscores.</Text>
-          <Field label="Password" value={staffForm.password} secureTextEntry onChangeText={(password) => setStaffForm((current) => ({ ...current, password }))} placeholder="At least 10 characters" />
-          <Text style={workspaceUi.choiceHint}>Cashier can handle products and stock. Manager can also manage stores and view team records.</Text>
+          <Field label="Password" value={staffForm.password} secureTextEntry onChangeText={(password) => setStaffForm((current) => ({ ...current, password }))} placeholder="At least 8 characters" />
+          <Text style={workspaceUi.choiceHint}>Choose access level: Cashier can handle products and stock. Manager can also manage stores and view team records. Designation is just the job title you type above.</Text>
           <View style={workspaceUi.modeRow}>{(["cashier", "manager"] as const).map((role) => <Pressable key={role} onPress={() => setStaffForm((current) => ({ ...current, role_key: role }))} style={[workspaceUi.mode, staffForm.role_key === role && workspaceUi.modeActive]}><Text style={[workspaceUi.modeText, staffForm.role_key === role && workspaceUi.modeTextActive]}>{role === "cashier" ? "Cashier" : "Manager"}</Text></Pressable>)}</View>
         </ScrollView><View style={workspaceUi.modalFooter}><Button text={businessBusy ? "Creating…" : "Create staff login"} onPress={saveStaff} disabled={businessBusy} /></View></View></View>
       </Modal>
@@ -2822,6 +2855,7 @@ function Dashboard({
         <View style={s.modalShade}><View style={workspaceUi.modalFrame}><ScrollView style={workspaceUi.modalBody} contentContainerStyle={workspaceUi.modalCard} keyboardShouldPersistTaps="handled">
           <View style={workspaceUi.modalHeading}><Text style={s.panelTitle}>Record staff payment</Text><Pressable onPress={() => setStaffPaymentOpen(false)}><Text style={workspaceUi.close}>×</Text></Pressable></View>
           {org?.role_key === "owner" && <SearchChoices label="Choose staff member" query={staffPaymentSearch} onQuery={(value) => { setStaffPaymentSearch(value); setStaffPaymentForm((current) => ({ ...current, staff_user_id: 0 })); }} choices={staff.filter((member) => member.status === "active" && member.role_key !== "owner").map((member) => ({ id: member.user_id, name: member.display_name, detail: member.role_key }))} selectedId={staffPaymentForm.staff_user_id || null} onSelect={(staff_user_id) => { setStaffPaymentForm((current) => ({ ...current, staff_user_id })); setStaffPaymentSearch(staff.find((member) => member.user_id === staff_user_id)?.display_name ?? ""); }} placeholder="Type staff name" />}
+          <Text style={workspaceUi.choiceHint}>Advance = money taken before salary. Salary = regular wage payment. Other = bonus, travel or any other payment.</Text>
           <View style={workspaceUi.modeRow}>{(["advance", "salary", "other"] as const).map((kind) => <Pressable key={kind} onPress={() => setStaffPaymentForm((current) => ({ ...current, payment_type: kind }))} style={[workspaceUi.mode, staffPaymentForm.payment_type === kind && workspaceUi.modeActive]}><Text style={[workspaceUi.modeText, staffPaymentForm.payment_type === kind && workspaceUi.modeTextActive]}>{kind === "advance" ? "Advance" : kind === "salary" ? "Salary" : "Other"}</Text></Pressable>)}</View>
           <Field label="Amount" value={staffPaymentForm.amount} onChangeText={(amount) => setStaffPaymentForm((current) => ({ ...current, amount: sanitizeDecimalInput(amount) }))} keyboardType="decimal-pad" placeholder="0" />
           <DateField label="Date (defaults to today)" value={staffPaymentForm.payment_date} onChange={(payment_date) => setStaffPaymentForm((current) => ({ ...current, payment_date }))} />
@@ -4181,8 +4215,9 @@ const workspaceUi = StyleSheet.create({
   statLabel: { color: "#B8C7E4", fontSize: 11, marginTop: 3 },
   sectionLabel: { color: "#95B7F7", fontWeight: "900", fontSize: 10, letterSpacing: 1, marginTop: 20, marginBottom: 8 },
   businessRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,.13)" },
-  businessName: { color: "#FFFFFF", fontSize: 14, fontWeight: "800", maxWidth: 210 },
-  businessMeta: { color: "#B8C7E4", fontSize: 12, marginTop: 3, maxWidth: 220 },
+  businessCopy: { flex: 1, paddingRight: 12 },
+  businessName: { color: "#FFFFFF", fontSize: 14, fontWeight: "800", flexShrink: 1 },
+  businessMeta: { color: "#B8C7E4", fontSize: 12, lineHeight: 17, marginTop: 3, flexShrink: 1 },
   accountRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#E5EAF2" },
   accountName: { color: "#071B3D", fontWeight: "800" },
   accountMeta: { color: "#526079", fontSize: 12 },
@@ -4196,11 +4231,12 @@ const workspaceUi = StyleSheet.create({
   modalFooter: { paddingHorizontal: 20, paddingBottom: 20, paddingTop: 8, backgroundColor: "#FFFFFF" },
   modalHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   close: { color: "#071B3D", fontSize: 32, lineHeight: 34, paddingHorizontal: 6 },
-  modeRow: { flexDirection: "row", gap: 8, marginTop: 18 },
-  mode: { flex: 1, minHeight: 60, padding: 8, alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: "#D7E4FF" },
+  modeRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 18 },
+  mode: { flexGrow: 1, flexBasis: "30%", minHeight: 52, padding: 8, alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: "#D7E4FF" },
   modeActive: { backgroundColor: "#1458D4", borderColor: "#1458D4" },
   modeText: { color: "#31517F", fontWeight: "800", textAlign: "center", fontSize: 14 },
   modeTextActive: { color: "#FFFFFF" },
+  settleLink: { color: "#1458D4", fontWeight: "900", marginTop: 8, fontSize: 12 },
 });
 
 const s = StyleSheet.create({

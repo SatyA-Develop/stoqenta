@@ -145,12 +145,12 @@ final class Rest_Controller
         return new WP_REST_Response(array(
             'checked_at' => gmdate('c'),
             'android' => array(
-                'version' => '0.5.21',
-                'build' => 35,
+                'version' => '0.5.22',
+                'build' => 36,
                 'available' => true,
                 'required' => false,
-                'url' => plugins_url('downloads/Stoqenta-0.5.21.apk', STOQENTA_PLUGIN_FILE),
-                'notes' => 'Improved safe sync errors for stock updates and clearer recovery guidance.',
+                'url' => plugins_url('downloads/Stoqenta-0.5.22.apk', STOQENTA_PLUGIN_FILE),
+                'notes' => 'Dealer-credit settlements, clearer staff workflows, custom shop types and mobile keyboard fixes.',
             ),
             'ios' => array('version' => '0.5.8', 'build' => 22, 'available' => false, 'required' => false, 'url' => '', 'notes' => 'App Store/TestFlight release pending Apple signing.'),
             'windows' => array(

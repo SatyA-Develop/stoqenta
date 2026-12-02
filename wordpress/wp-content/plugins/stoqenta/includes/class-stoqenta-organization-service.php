@@ -15,6 +15,17 @@ final class Organization_Service
         global $wpdb;
         $t = Database::tables();
         $category_id = absint($input['business_category_id'] ?? 0);
+        $custom_category = sanitize_text_field((string) ($input['business_category_other'] ?? ''));
+        if (! $category_id && '' !== $custom_category) {
+            $base_slug = sanitize_title($custom_category);
+            if ('' === $base_slug) throw new RuntimeException('invalid_business_category');
+            $category_id = (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM {$t['business_categories']} WHERE slug=%s LIMIT 1", $base_slug));
+            if (! $category_id) {
+                $now = current_time('mysql', true);
+                $wpdb->insert($t['business_categories'], array('name'=>$custom_category,'slug'=>$base_slug,'description'=>'User-added shop type','is_enabled'=>1,'sort_order'=>999,'created_at'=>$now,'updated_at'=>$now));
+                $category_id = (int) $wpdb->insert_id;
+            }
+        }
         $category_exists = $wpdb->get_var($wpdb->prepare(
             "SELECT 1 FROM {$t['business_categories']} WHERE id=%d AND is_enabled=1 LIMIT 1",
             $category_id
@@ -34,8 +45,8 @@ final class Organization_Service
         $timezone = sanitize_text_field((string) ($input['timezone'] ?? 'Asia/Kolkata'));
         $locale = sanitize_text_field((string) ($input['locale'] ?? 'en_IN'));
         $settings = (array) ($input['settings'] ?? array());
-        if (isset($input['business_category_other'])) {
-            $settings['business_category_other'] = sanitize_text_field((string) $input['business_category_other']);
+        if ('' !== $custom_category) {
+            $settings['business_category_other'] = $custom_category;
         }
         $now = current_time('mysql', true);
 
@@ -148,10 +159,11 @@ final class Organization_Service
         $t = Database::tables();
         $rows = $wpdb->get_results($wpdb->prepare(
             "SELECT ou.id,ou.user_id,ou.default_store_id,ou.status,ou.created_at,r.role_key,r.name AS role_name,
-                    u.user_login,u.display_name
+                    u.user_login,u.display_name,designation.meta_value AS designation
              FROM {$t['organization_users']} ou
              INNER JOIN {$t['roles']} r ON r.id=ou.role_id AND r.organization_id=ou.organization_id
              INNER JOIN {$wpdb->users} u ON u.ID=ou.user_id
+             LEFT JOIN {$wpdb->usermeta} designation ON designation.user_id=u.ID AND designation.meta_key='stoqenta_staff_designation'
              WHERE ou.organization_id=%d
              ORDER BY CASE WHEN r.role_key='owner' THEN 0 ELSE 1 END,u.display_name ASC,u.user_login ASC",
             $organization_id
@@ -173,7 +185,7 @@ final class Organization_Service
         $store_id = absint($input['default_store_id'] ?? 0);
         if ('' === $username || strlen($username) < 3) throw new RuntimeException('staff_username_required');
         if (! preg_match('/^[a-z0-9._-]+$/i', $username)) throw new RuntimeException('staff_username_invalid');
-        if (strlen($password) < 10 || ! preg_match('/[A-Za-z]/', $password) || ! preg_match('/[0-9]/', $password)) throw new RuntimeException('staff_password_weak');
+        if (strlen($password) < 8) throw new RuntimeException('staff_password_weak');
         if (! in_array($role_key, array('manager', 'cashier'), true)) throw new RuntimeException('staff_role_invalid');
         if ($store_id && ! Access::store_belongs_to_organization($store_id, $organization_id)) throw new RuntimeException('staff_store_invalid');
         // WordPress's helper is not a sufficiently explicit case-insensitive
@@ -206,6 +218,8 @@ final class Organization_Service
             'role' => 'subscriber',
         ));
         if (is_wp_error($user_id)) throw new RuntimeException('staff_user_create_failed');
+        $designation = sanitize_text_field((string) ($input['designation'] ?? ''));
+        if ('' !== $designation) update_user_meta((int) $user_id, 'stoqenta_staff_designation', $designation);
 
         $now = current_time('mysql', true);
         $saved = $wpdb->insert($t['organization_users'], array(
@@ -223,7 +237,7 @@ final class Organization_Service
             throw new RuntimeException('staff_membership_create_failed');
         }
         $this->audit($organization_id, $store_id, $actor_user_id, 'member.created', 'member', (string) $user_id, array('username' => $username, 'role_key' => $role_key));
-        return array('id' => (int) $wpdb->insert_id, 'user_id' => (int) $user_id, 'username' => $username, 'display_name' => '' !== $display_name ? $display_name : $username, 'role_key' => $role_key, 'default_store_id' => $store_id ?: null, 'status' => 'active');
+        return array('id' => (int) $wpdb->insert_id, 'user_id' => (int) $user_id, 'username' => $username, 'display_name' => '' !== $display_name ? $display_name : $username, 'designation' => $designation, 'role_key' => $role_key, 'default_store_id' => $store_id ?: null, 'status' => 'active');
     }
 
     public function set_member_status(int $organization_id, int $member_user_id, string $status, int $actor_user_id): void
