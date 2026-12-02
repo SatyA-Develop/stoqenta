@@ -2385,7 +2385,10 @@ function Dashboard({
             />
             <Button
               text={type === "stock_in" ? "Add to Stock" : "Confirm Sale"}
-              onPress={record}
+              // Do not pass the React Native press event into `record`:
+              // its first parameter is the explicit shortage-override flag.
+              // Passing the event made every normal sale look approved.
+              onPress={() => { void record(); }}
               disabled={loading || selected == null}
             />
             <View style={actionUi.manualCard}>
