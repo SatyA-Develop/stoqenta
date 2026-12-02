@@ -1602,14 +1602,21 @@ function Dashboard({
     return synced;
   };
   const availableForProduct = async (productId: number) => {
-    const local = Number(balances.find((item) => Number(item.product_id) === productId)?.quantity ?? 0);
-    if (!org || !store) return local;
+    const localBalance = balances.find((item) => Number(item.product_id) === productId);
+    const local = localBalance ? Number(localBalance.quantity) : Number.NaN;
+    if (!org || !store) return Number.isFinite(local) ? local : 0;
     try {
       const latest = await client.authenticated<{ items: Balance[] }>(`organizations/${org.id}/inventory?store_id=${store.id}`);
       const current = latest.items.find((item) => Number(item.product_id) === productId);
-      return current ? Number(current.quantity) : local;
+      const remote = current ? Number(current.quantity) : Number.NaN;
+      if (!Number.isFinite(local)) return Number.isFinite(remote) ? remote : 0;
+      if (!Number.isFinite(remote)) return local;
+      // Local state includes queued movements from this device.  Use the
+      // lower value so a stale server response can never bypass the
+      // insufficient-stock confirmation.
+      return Math.min(local, remote);
     } catch {
-      return local;
+      return Number.isFinite(local) ? local : 0;
     }
   };
   const flushPending = async () => {
@@ -1633,7 +1640,9 @@ function Dashboard({
     return () => clearInterval(timer);
   }, [org?.id, store?.id]);
   const record = async (shortageOverride = false) => {
-    if (!org || !store || !selected) return;
+    // Product ID 0 is valid for legacy/local catalogue records.  Treat only
+    // null as "no product selected" so the shortage confirmation still opens.
+    if (!org || !store || selected == null) return;
     let started = false;
     try {
       const units = parsePositiveQuantity(quantity),
@@ -2377,7 +2386,7 @@ function Dashboard({
             <Button
               text={type === "stock_in" ? "Add to Stock" : "Confirm Sale"}
               onPress={record}
-              disabled={loading || !selected}
+              disabled={loading || selected == null}
             />
             <View style={actionUi.manualCard}>
               <Text style={actionUi.manualTitle}>No barcode? Add manually</Text>

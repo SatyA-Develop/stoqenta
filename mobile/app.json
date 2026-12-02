@@ -3,13 +3,13 @@
     "name": "Stoqenta",
     "slug": "stoqenta",
     "scheme": "stoqenta",
-    "version": "0.5.22",
+    "version": "0.5.25",
     "orientation": "portrait",
     "icon": "./assets/stoqenta-icon.png",
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.stoqenta.app",
-      "versionCode": 36,
+      "versionCode": 39,
       "usesCleartextTraffic": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/stoqenta-icon.png",

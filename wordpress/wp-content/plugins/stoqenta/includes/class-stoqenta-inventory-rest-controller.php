@@ -205,6 +205,16 @@ final class Inventory_REST_Controller
             ), 201);
         } catch (RuntimeException $error) {
             return $this->error($error);
+        } catch (\Throwable $error) {
+            // Never send WordPress's HTML critical-error screen to the mobile
+            // offline queue.  The queued record remains intact and the real
+            // error is retained in the server log for diagnosis.
+            error_log('Stoqenta stock movement failure: ' . $error->getMessage());
+            return new WP_Error(
+                'stoqenta_movement_server_error',
+                __('We could not save this stock update. It remains safely queued on this device; please try Sync again.', 'stoqenta'),
+                array('status' => 500)
+            );
         }
     }
 
