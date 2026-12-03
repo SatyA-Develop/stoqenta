@@ -2,14 +2,14 @@
   "expo": {
     "name": "Stoqenta",
     "slug": "stoqenta",
-    "scheme": ["stoqenta", "com.googleusercontent.apps.411924217898-kess832hj34lfib4e234126vdcgualg0"],
-    "version": "0.5.27",
+    "scheme": "stoqenta",
+    "version": "0.5.29",
     "orientation": "portrait",
     "icon": "./assets/stoqenta-icon.png",
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.stoqenta.app",
-      "versionCode": 41,
+      "versionCode": 43,
       "usesCleartextTraffic": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/stoqenta-icon.png",
@@ -22,6 +22,7 @@
       "supportsTablet": true
     },
     "plugins": [
+      "@react-native-google-signin/google-signin",
       "expo-secure-store",
       "expo-sqlite",
       [

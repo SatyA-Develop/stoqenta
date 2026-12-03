@@ -25,8 +25,7 @@ import * as SecureStore from "expo-secure-store";
 import * as Haptics from "expo-haptics";
 import * as Notifications from "expo-notifications";
 import * as WebBrowser from "expo-web-browser";
-import * as AuthSession from "expo-auth-session";
-import * as Google from "expo-auth-session/providers/google";
+import { GoogleSignin } from "@react-native-google-signin/google-signin";
 import { useAudioPlayer } from "expo-audio";
 import {
   CameraView,
@@ -139,13 +138,14 @@ const API = (
   process.env.EXPO_PUBLIC_STOQENTA_API_URL ??
   "https://stoqenta.com/wp-json/stoqenta/v1/"
 ).replace(/\/?$/, "/");
-const GOOGLE_ANDROID_CLIENT_ID =
-  "411924217898-kess832hj34lfib4e234126vdcgualg0.apps.googleusercontent.com";
-// Google requires the reverse client-ID URI scheme for native Android OAuth
-// callbacks. Without this explicit redirect URI, Chrome completes sign-in but
-// cannot hand the result back to the installed Stoqenta app.
-const GOOGLE_REDIRECT_SCHEME =
-  "com.googleusercontent.apps.411924217898-kess832hj34lfib4e234126vdcgualg0";
+// Native Google Sign-In exchanges the Android credential for an ID token whose
+// audience is this Web OAuth client. This is public client configuration, not
+// a secret.
+const GOOGLE_WEB_CLIENT_ID =
+  "411924217898-89nf1v76uo09a90ufeo2pnagc1eg6sqq.apps.googleusercontent.com";
+// Android's native Google provider returns to Stoqenta directly instead of
+// depending on an unsupported browser custom-URI callback.
+GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID });
 type Screen = "loading" | "welcome" | "register" | "login" | "ready";
 type Category = { id: number; name: string };
 type Organization = { id: number; name: string; default_store_id: number; role_key?: string };
@@ -279,15 +279,6 @@ export default function App() {
     [otpOpen, setOtpOpen] = useState(false),
     [otpCode, setOtpCode] = useState(""),
     [developmentCode, setDevelopmentCode] = useState("");
-  const [googleRequest, googleResponse, promptGoogle] =
-    Google.useIdTokenAuthRequest({
-      androidClientId: GOOGLE_ANDROID_CLIENT_ID,
-      redirectUri: AuthSession.makeRedirectUri({
-        scheme: GOOGLE_REDIRECT_SCHEME,
-        path: "oauthredirect",
-      }),
-      selectAccount: true,
-    });
   const [language, setLanguage] = useState<AppLanguage>("en");
   const [categoryQuery, setCategoryQuery] = useState("");
   const [form, setForm] = useState({
@@ -467,35 +458,19 @@ export default function App() {
     }
   };
   const googleLogin = async () => {
-    if (!googleRequest) {
-      Alert.alert("Google sign-in is loading", "Please wait a moment and try again.");
-      return;
-    }
-    try { await promptGoogle(); }
-    catch { Alert.alert("Google sign-in could not open", "Please try again."); }
+    setBusy(true);
+    try {
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      const response = await GoogleSignin.signIn();
+      if (response.type !== "success" || !response.data.idToken) return;
+      let deviceId = await SecureStore.getItemAsync("stoqenta.device_id");
+      if (!deviceId) { deviceId = Crypto.randomUUID(); await SecureStore.setItemAsync("stoqenta.device_id", deviceId); }
+      await client.loginWithGoogle(response.data.idToken, deviceId, "Stoqenta mobile");
+      setScreen("ready");
+    } catch (e) {
+      Alert.alert("Google sign-in failed", e instanceof Error ? e.message : "Please try again.");
+    } finally { setBusy(false); }
   };
-  useEffect(() => {
-    if (googleResponse?.type !== "success") return;
-    const idToken = googleResponse.params.id_token;
-    if (!idToken) {
-      Alert.alert("Google sign-in failed", "Google did not return a secure sign-in token. Please try again.");
-      return;
-    }
-    let cancelled = false;
-    const finish = async () => {
-      setBusy(true);
-      try {
-        let deviceId = await SecureStore.getItemAsync("stoqenta.device_id");
-        if (!deviceId) { deviceId = Crypto.randomUUID(); await SecureStore.setItemAsync("stoqenta.device_id", deviceId); }
-        await client.loginWithGoogle(idToken, deviceId, "Stoqenta mobile");
-        if (!cancelled) setScreen("ready");
-      } catch (e) {
-        if (!cancelled) Alert.alert("Google sign-in failed", e instanceof Error ? e.message : "Please try again.");
-      } finally { if (!cancelled) setBusy(false); }
-    };
-    finish();
-    return () => { cancelled = true; };
-  }, [googleResponse, client]);
   if (screen === "loading")
     return (
       <SafeAreaView style={s.page}>
@@ -557,9 +532,9 @@ export default function App() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Continue with Google"
-          disabled={busy || !googleRequest}
+          disabled={busy}
           onPress={googleLogin}
-          style={[s.googleButton, (busy || !googleRequest) && s.googleButtonDisabled]}
+          style={[s.googleButton, busy && s.googleButtonDisabled]}
         >
           <Text style={s.googleButtonMark}>G</Text>
           <Text style={s.googleButtonText}>Continue with Google</Text>
