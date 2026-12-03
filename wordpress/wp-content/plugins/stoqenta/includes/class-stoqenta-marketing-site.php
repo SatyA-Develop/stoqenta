@@ -392,7 +392,7 @@ final class Marketing_Site
                 <div class="stq-site-actions"><a class="stq-link-button" href="<?php echo $android; ?>">Download Android</a><a class="stq-link-button" href="<?php echo $login; ?>">Log in</a><a class="stq-site-button" href="<?php echo $app; ?>">Start ₹1 for 21 days</a></div>
             </nav>
             <main>
-                <aside class="stq-release-notice"><input class="stq-release-toggle" id="stq-release-toggle" type="checkbox" aria-label="Close new releases popup"><div class="stq-release-card"><label class="stq-release-close" for="stq-release-toggle" aria-label="Close new releases popup">×</label><strong>New releases</strong><span>Android 0.5.15 is available now. Windows 0.4.3 is available now; iOS and macOS follow after Apple signing.</span><a href="<?php echo $android; ?>">Android ↓</a><a href="<?php echo $windows; ?>">Windows ↓</a></div></aside>
+                <aside class="stq-release-notice"><input class="stq-release-toggle" id="stq-release-toggle" type="checkbox" aria-label="Close new releases popup"><div class="stq-release-card"><label class="stq-release-close" for="stq-release-toggle" aria-label="Close new releases popup">×</label><strong>New releases</strong><span>Android 0.5.26 is available now. Windows 0.4.3 is available now; iOS and macOS follow after Apple signing.</span><a href="<?php echo $android; ?>">Android ↓</a><a href="<?php echo $windows; ?>">Windows ↓</a></div></aside>
                 <section class="stq-hero">
                     <div class="stq-hero-copy">
                         <span class="stq-eyebrow"><i></i> Inventory intelligence for modern retail</span>
