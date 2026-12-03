@@ -25,6 +25,7 @@ import * as SecureStore from "expo-secure-store";
 import * as Haptics from "expo-haptics";
 import * as Notifications from "expo-notifications";
 import * as WebBrowser from "expo-web-browser";
+import * as AuthSession from "expo-auth-session";
 import * as Google from "expo-auth-session/providers/google";
 import { useAudioPlayer } from "expo-audio";
 import {
@@ -140,6 +141,11 @@ const API = (
 ).replace(/\/?$/, "/");
 const GOOGLE_ANDROID_CLIENT_ID =
   "411924217898-kess832hj34lfib4e234126vdcgualg0.apps.googleusercontent.com";
+// Google requires the reverse client-ID URI scheme for native Android OAuth
+// callbacks. Without this explicit redirect URI, Chrome completes sign-in but
+// cannot hand the result back to the installed Stoqenta app.
+const GOOGLE_REDIRECT_SCHEME =
+  "com.googleusercontent.apps.411924217898-kess832hj34lfib4e234126vdcgualg0";
 type Screen = "loading" | "welcome" | "register" | "login" | "ready";
 type Category = { id: number; name: string };
 type Organization = { id: number; name: string; default_store_id: number; role_key?: string };
@@ -276,6 +282,10 @@ export default function App() {
   const [googleRequest, googleResponse, promptGoogle] =
     Google.useIdTokenAuthRequest({
       androidClientId: GOOGLE_ANDROID_CLIENT_ID,
+      redirectUri: AuthSession.makeRedirectUri({
+        scheme: GOOGLE_REDIRECT_SCHEME,
+        path: "oauthredirect",
+      }),
       selectAccount: true,
     });
   const [language, setLanguage] = useState<AppLanguage>("en");

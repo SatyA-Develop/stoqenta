@@ -2,14 +2,14 @@
   "expo": {
     "name": "Stoqenta",
     "slug": "stoqenta",
-    "scheme": "stoqenta",
-    "version": "0.5.26",
+    "scheme": ["stoqenta", "com.googleusercontent.apps.411924217898-kess832hj34lfib4e234126vdcgualg0"],
+    "version": "0.5.27",
     "orientation": "portrait",
     "icon": "./assets/stoqenta-icon.png",
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.stoqenta.app",
-      "versionCode": 40,
+      "versionCode": 41,
       "usesCleartextTraffic": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/stoqenta-icon.png",
