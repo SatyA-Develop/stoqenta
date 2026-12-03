@@ -145,12 +145,12 @@ final class Rest_Controller
         return new WP_REST_Response(array(
             'checked_at' => gmdate('c'),
             'android' => array(
-                'version' => '0.5.25',
-                'build' => 39,
+                'version' => '0.5.26',
+                'build' => 40,
                 'available' => true,
                 'required' => false,
-                'url' => plugins_url('downloads/Stoqenta-0.5.25.apk', STOQENTA_PLUGIN_FILE),
-                'notes' => 'Stock-out shortage protection and safer sync errors, plus dealer-credit and staff workflow improvements.',
+                'url' => plugins_url('downloads/Stoqenta-0.5.26.apk', STOQENTA_PLUGIN_FILE),
+                'notes' => 'Fixes the stock-out shortage confirmation so ordinary sales cannot bypass it.',
             ),
             'ios' => array('version' => '0.5.8', 'build' => 22, 'available' => false, 'required' => false, 'url' => '', 'notes' => 'App Store/TestFlight release pending Apple signing.'),
             'windows' => array(
