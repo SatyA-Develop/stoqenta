@@ -1640,7 +1640,7 @@ function Dashboard({
           `Only ${available} ${unitLabel(product?.unit)} in stock`,
           `You are trying to stock out ${units}. ${shortage} ${unitLabel(product?.unit)} will be recorded as a shortage. Do you want to continue?`,
           [
-            { text: "Stop", style: "cancel" },
+            { text: "Stop", style: "cancel", onPress: () => setNotice({ tone: "warning", title: "Stock-out cancelled", copy: "No stock movement was saved." }) },
             { text: "Proceed", style: "destructive", onPress: () => setTimeout(() => { void record(true); }, 120) },
           ],
         );
@@ -1721,7 +1721,7 @@ function Dashboard({
           `Only ${available} ${unitLabel(product.unit)} in stock`,
           `This scan would stock out ${units}. ${shortage} ${unitLabel(product.unit)} will be recorded as a shortage.`,
           [
-            { text: "Stop", style: "cancel" },
+            { text: "Stop", style: "cancel", onPress: () => setNotice({ tone: "warning", title: "Stock-out cancelled", copy: "No stock movement was saved." }) },
             { text: "Proceed", style: "destructive", onPress: () => setTimeout(() => { void updateScannedStock(product, units, true); }, 120) },
           ],
         );
@@ -3056,24 +3056,9 @@ function BarcodeScanner({
       setQuantity(String(next));
       setScanStatus(`${product.name} scanned again · quantity is now ${next} ${unitLabel(product.unit)}`);
     } else if (lastProduct) {
-      const units = parsePositiveQuantity(quantity) || 1;
-      setUpdating(true);
-      const saved = await onUpdate(lastProduct, units);
-      setUpdating(false);
-      if (!saved) {
-        setScanStatus(
-          `Could not save ${lastProduct.name}. Tap Update to retry.`,
-        );
-        setLocked(false);
-        return;
-      }
-      setSessionUnits((total) => total + units);
-      setSessionItems((total) => total + 1);
-      setLastProduct(product);
-      setQuantity("1");
-      setScanStatus(
-        `${lastProduct.name} saved automatically · now scanning ${product.name}`,
-      );
+      setScanStatus(`Save or discard ${lastProduct.name} before scanning another product. Nothing has been recorded yet.`);
+      setLocked(false);
+      return;
     } else {
       setLastProduct(product);
       setQuantity("1");
@@ -3110,14 +3095,8 @@ function BarcodeScanner({
       setTimeout(() => setLocked(false), 400);
     }
   };
-  const close = async () => {
-    if (lastProduct && !updating) {
-      const units = parsePositiveQuantity(quantity) || 1;
-      setUpdating(true);
-      const saved = await onUpdate(lastProduct, units);
-      setUpdating(false);
-      if (!saved) return;
-    }
+  const close = () => {
+    if (updating) return;
     onClose();
   };
   return (
@@ -3197,8 +3176,8 @@ function BarcodeScanner({
                       : "Continuous Stock Out"}
                   </Text>
                   <Text style={s.scannerHelp}>
-                    Same barcode increases quantity. A different barcode saves
-                    this item and starts the next.
+                    Same barcode increases quantity. Tap Save before scanning
+                    a different product; closing discards any pending scan.
                   </Text>
                 </View>
                 <Pressable style={s.closeScanner} onPress={close}>
@@ -3251,8 +3230,8 @@ function BarcodeScanner({
                 </View>
               ) : (
                 <Text style={s.scannerFooter}>
-                  Keep the barcode inside the frame. You do not need to press
-                  Update between products.
+                  Keep the barcode inside the frame. Review each item, then
+                  tap Save before scanning the next product.
                 </Text>
               )}
               <Text style={scanUi.sessionText}>
